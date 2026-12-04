@@ -1,0 +1,783 @@
+<!DOCTYPE html>
+<html lang="uz">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Yoshlar ijod saroyi 3D</title>
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<style>
+/* VOICE: calm architectural dashboard, precise
+   IDEA: a BIM viewer / architect's model table
+   PICTURE: the live 3D model fills the centre
+   COLOUR+TYPE: #0B1120 ground, #111827 panels, blue #3B82F6, gold #D4AF37; Manrope
+   LAYOUT: header, left catalog, 3D centre, right info, bottom tool dock */
+:root{--bg:#0B1120;--pn:#111827;--pn2:rgba(17,24,39,.78);--bd:rgba(148,163,184,.16);--ink:#F8FAFC;--mut:#94A3B8;--blue:#3B82F6;--gold:#D4AF37;--ok:#22c55e;--est:#f59e0b;--con:#a78bfa;--unk:#64748b}
+body.light{--bg:#eef2f7;--pn:#ffffff;--pn2:rgba(255,255,255,.82);--bd:rgba(15,23,42,.12);--ink:#0f172a;--mut:#475569}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;height:100%;overflow:hidden;background:var(--bg);color:var(--ink);font:14px/1.45 Manrope,Inter,system-ui,sans-serif}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+button,select,input,textarea{font:inherit;color:inherit}
+button{cursor:pointer}
+</style>
+</head>
+<body>
+<style>
+#app{display:grid;grid-template-rows:56px 1fr;height:100%}
+header{display:flex;align-items:center;gap:10px;padding:0 14px;background:var(--pn);border-bottom:1px solid var(--bd);overflow-x:auto}
+.brand{display:flex;align-items:center;gap:10px;font-weight:800;letter-spacing:.2px;white-space:nowrap;margin-right:auto}
+.brand i{width:28px;height:28px;border-radius:8px;background:linear-gradient(135deg,var(--gold),#8a6d12);display:inline-block;position:relative}
+.brand i::after{content:"";position:absolute;inset:7px 6px 6px;border:2px solid #0B1120;border-bottom:0;border-radius:10px 10px 0 0}
+.brand small{display:block;font-weight:500;color:var(--mut);font-size:11px}
+.hb{height:36px;padding:0 12px;border-radius:9px;border:1px solid var(--bd);background:transparent;white-space:nowrap;display:inline-flex;align-items:center;gap:6px}
+.hb:hover{border-color:var(--blue)}
+.hb.on{background:var(--blue);border-color:var(--blue);color:#fff}
+.hb svg{width:16px;height:16px}
+#lang{height:36px;border-radius:9px;border:1px solid var(--bd);background:var(--pn);padding:0 8px}
+.tog{display:none}
+main{display:grid;grid-template-columns:290px 1fr 330px;min-height:0;position:relative}
+aside{background:var(--pn);border-right:1px solid var(--bd);overflow-y:auto;padding:14px}
+#right{border-right:0;border-left:1px solid var(--bd)}
+h3{font-size:11px;font-weight:700;color:var(--mut);margin:16px 0 8px;letter-spacing:.4px}
+h3:first-child{margin-top:0}
+.chips{display:flex;flex-wrap:wrap;gap:6px}
+.chip{padding:6px 10px;border-radius:8px;border:1px solid var(--bd);background:transparent;font-size:12.5px}
+.chip.on{border-color:var(--gold);color:var(--gold);background:rgba(212,175,55,.08)}
+#q{width:100%;height:38px;border-radius:9px;border:1px solid var(--bd);background:var(--bg);padding:0 12px;font-size:16px}
+.rl{list-style:none;margin:0;padding:0}
+.rl li{padding:9px 10px;border-radius:9px;border:1px solid transparent;cursor:pointer;display:grid;grid-template-columns:10px 1fr auto;gap:8px;align-items:center}
+.rl li:hover{background:rgba(59,130,246,.08)}
+.rl li.sel{border-color:var(--gold);background:rgba(212,175,55,.08)}
+.dot{width:10px;height:10px;border-radius:3px}
+.rl b{font-weight:600;font-size:13px;display:block}
+.rl small{color:var(--mut);font-size:11.5px}
+.badge{font-size:10.5px;font-weight:700;padding:2px 7px;border-radius:20px;white-space:nowrap}
+.b-Verified{background:rgba(34,197,94,.15);color:var(--ok)}
+.b-Estimated{background:rgba(245,158,11,.15);color:var(--est)}
+.b-Conceptual{background:rgba(167,139,250,.16);color:var(--con)}
+.b-Unknown{background:rgba(100,116,139,.2);color:var(--mut)}
+.vm{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+.vm button{height:34px;border-radius:8px;border:1px solid var(--bd);background:transparent;font-size:12.5px}
+.vm button.on{background:var(--blue);border-color:var(--blue);color:#fff}
+</style>
+<div id="app">
+<header>
+  <button class="hb tog" id="tL" aria-label="menu"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 6h18M3 12h18M3 18h18"/></svg></button>
+  <div class="brand"><i></i><div>YOSHLAR IJOD SAROYI<small>3D Digital Twin</small></div></div>
+  <button class="hb on" id="bExt" data-i="exterior">Tashqi</button>
+  <button class="hb" id="bInt" data-i="interior">Ichki</button>
+  <button class="hb" id="bTour" data-i="tour">Virtual tur</button>
+  <button class="hb" id="bFull" data-i="full">To‘liq ekran</button>
+  <button class="hb" id="bSet" data-i="settings">Sozlamalar</button>
+  <button class="hb" id="bAdm" data-i="admin">Admin</button>
+  <select id="lang" aria-label="lang"><option value="uz">UZ</option><option value="ru">RU</option><option value="en">EN</option></select>
+  <button class="hb tog" id="tR" aria-label="info"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7v.5"/></svg></button>
+</header>
+<main>
+<aside id="left">
+  <h3 data-i="floors">QAVATLAR</h3>
+  <div class="chips" id="floors"></div>
+  <h3 data-i="views">KO‘RINISH</h3>
+  <div class="vm" id="views"></div>
+  <h3 data-i="cats">KATEGORIYALAR</h3>
+  <div class="chips" id="cats"></div>
+  <h3 data-i="status">HOLAT</h3>
+  <div class="chips" id="stats"></div>
+  <h3 data-i="rooms">XONALAR</h3>
+  <input id="q" type="search" data-ip="search" placeholder="Xona qidirish…">
+  <ul class="rl" id="rlist" style="margin-top:8px"></ul>
+</aside>
+
+<style>
+#stage{position:relative;overflow:hidden;background:#0b1120}
+#stage canvas{display:block;width:100%;height:100%;touch-action:none}
+#load{position:absolute;inset:0;display:grid;place-items:center;color:#94A3B8;font-weight:600;z-index:5;background:#0B1120}
+#tip{position:absolute;pointer-events:none;background:rgba(11,17,32,.92);color:#F8FAFC;border:1px solid rgba(212,175,55,.5);padding:6px 10px;border-radius:8px;font-size:12.5px;display:none;z-index:4;white-space:nowrap}
+#note{position:absolute;left:12px;top:12px;max-width:min(520px,calc(100% - 24px));background:var(--pn2);backdrop-filter:blur(10px);border:1px solid var(--bd);border-radius:10px;padding:7px 11px;font-size:12px;color:var(--mut);z-index:3}
+#note b{color:var(--con)}
+#fps{position:absolute;right:12px;top:12px;font:600 11px ui-monospace,monospace;color:#94A3B8;background:rgba(11,17,32,.7);padding:4px 7px;border-radius:6px;z-index:3}
+#dock{position:absolute;left:50%;bottom:14px;transform:translateX(-50%);display:flex;gap:4px;padding:6px;border-radius:14px;background:var(--pn2);backdrop-filter:blur(14px);border:1px solid var(--bd);z-index:3;max-width:calc(100% - 20px);overflow-x:auto}
+#dock button{width:44px;height:44px;border-radius:10px;border:0;background:transparent;display:grid;place-items:center;flex:none}
+#dock button:hover{background:rgba(59,130,246,.15)}
+#dock button.on{background:var(--blue);color:#fff}
+#dock svg{width:20px;height:20px}
+#hint{position:absolute;left:50%;top:14px;transform:translateX(-50%);background:rgba(11,17,32,.9);color:#F8FAFC;padding:8px 14px;border-radius:10px;font-size:12.5px;display:none;z-index:4;text-align:center}
+#cross{position:absolute;left:50%;top:50%;width:14px;height:14px;margin:-7px;display:none;z-index:3;pointer-events:none}
+#cross::before,#cross::after{content:"";position:absolute;background:#fff;opacity:.8}
+#cross::before{left:6px;top:0;width:2px;height:14px}#cross::after{top:6px;left:0;height:2px;width:14px}
+#joy{position:absolute;left:22px;bottom:84px;width:120px;height:120px;border-radius:50%;background:rgba(255,255,255,.08);border:2px solid rgba(255,255,255,.25);display:none;z-index:4;touch-action:none}
+#joy i{position:absolute;left:35px;top:35px;width:50px;height:50px;border-radius:50%;background:rgba(59,130,246,.85)}
+#exitT{position:absolute;right:12px;top:44px;z-index:4;display:none;background:#ef4444;color:#fff;border:0;border-radius:9px;height:38px;padding:0 14px;font-weight:700}
+</style>
+<section id="stage">
+  <div id="load">Yuklanmoqda… 3D sahna tayyorlanmoqda</div>
+  <div id="note"></div>
+  <div id="fps"></div>
+  <div id="tip"></div>
+  <div id="hint"></div>
+  <div id="cross"></div>
+  <div id="joy"><i></i></div>
+  <button id="exitT">ESC ✕</button>
+  <div id="dock">
+    <button id="dZin" data-it="zin"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3M11 8v6M8 11h6"/></svg></button>
+    <button id="dZout" data-it="zout"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3M8 11h6"/></svg></button>
+    <button id="dRot" data-it="rotate"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12a9 9 0 1 1-3-6.7L21 8"/><path d="M21 3v5h-5"/></svg></button>
+    <button id="dReset" data-it="reset"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg></button>
+    <button id="dDay" data-it="daynight"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg></button>
+    <button id="dCam" data-it="cam"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M23 7l-7 5 7 5V7z"/><rect x="1" y="5" width="15" height="14" rx="2"/></svg></button>
+    <button id="dFull" data-it="full"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M8 3H5a2 2 0 0 0-2 2v3M21 8V5a2 2 0 0 0-2-2h-3M3 16v3a2 2 0 0 0 2 2h3M16 21h3a2 2 0 0 0 2-2v-3"/></svg></button>
+  </div>
+</section>
+
+<style>
+.card{border:1px solid var(--bd);border-radius:12px;padding:12px;background:var(--bg)}
+.ph{aspect-ratio:16/10;border-radius:10px;background:repeating-linear-gradient(45deg,rgba(148,163,184,.08) 0 10px,transparent 10px 20px);display:grid;place-items:center;color:var(--mut);font-size:12px;overflow:hidden;margin:10px 0;border:1px dashed var(--bd)}
+.ph img{width:100%;height:100%;object-fit:cover}
+dl{display:grid;grid-template-columns:auto 1fr;gap:6px 12px;margin:10px 0;font-size:12.5px}
+dt{color:var(--mut)}dd{margin:0;text-align:right;overflow-wrap:anywhere}
+.rt{font-size:19px;font-weight:800;line-height:1.2;margin:0 0 6px}
+.cta{width:100%;height:44px;border-radius:10px;border:0;background:var(--gold);color:#0B1120;font-weight:800;margin-top:8px}
+.st{display:flex;flex-wrap:wrap;gap:5px;margin-top:6px}
+.st button{border:1px solid var(--bd);background:transparent;border-radius:7px;padding:4px 8px;font-size:11.5px}
+.rel{font-size:12px;margin:0;padding:0;list-style:none}
+.rel li{display:flex;justify-content:space-between;gap:8px;padding:6px 0;border-bottom:1px solid var(--bd)}
+.p{font-size:12.5px;color:var(--mut);margin:8px 0}
+.p a{color:var(--blue)}
+</style>
+<aside id="right"><div id="info"></div></aside>
+</main>
+</div>
+
+<style>
+.modal{position:fixed;inset:0;background:rgba(2,6,23,.6);display:none;place-items:center;z-index:20;padding:16px}
+.modal.open{display:grid}
+.mbox{width:min(640px,100%);max-height:90vh;overflow:auto;background:var(--pn);border:1px solid var(--bd);border-radius:16px;padding:18px}
+.mbox h2{margin:0 0 12px;font-size:18px}
+.row{display:grid;grid-template-columns:150px 1fr;gap:10px;align-items:center;margin:8px 0}
+.row input,.row select,.row textarea,.mbox textarea{width:100%;border:1px solid var(--bd);background:var(--bg);border-radius:8px;padding:8px 10px;font-size:16px}
+.btns{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+.btns button{height:40px;padding:0 14px;border-radius:9px;border:1px solid var(--bd);background:transparent}
+.btns .pri{background:var(--blue);border-color:var(--blue);color:#fff}
+.btns .dan{border-color:#ef4444;color:#ef4444}
+#toast{position:fixed;left:50%;bottom:90px;transform:translateX(-50%);background:var(--gold);color:#0B1120;padding:9px 16px;border-radius:10px;font-weight:700;display:none;z-index:30}
+@media(max-width:1000px){
+  main{grid-template-columns:1fr}
+  aside{position:absolute;top:0;bottom:0;z-index:10;width:min(320px,88vw);transform:translateX(-105%);transition:transform .25s}
+  #left{left:0}#right{right:0;transform:translateX(105%)}
+  aside.open{transform:none!important}
+  .tog{display:inline-flex}
+  header .hb:not(.tog){padding:0 9px;font-size:12.5px}
+  .row{grid-template-columns:1fr}
+}
+</style>
+<div class="modal" id="mSet"><div class="mbox">
+  <h2 data-i="settings">Sozlamalar</h2>
+  <div class="row"><label data-i="quality">Grafika sifati</label><select id="sQ"><option>Low</option><option>Medium</option><option selected>High</option><option>Ultra</option></select></div>
+  <div class="row"><label data-i="theme">Mavzu</label><select id="sTheme"><option value="dark" data-i="dark">Qorong‘i</option><option value="light" data-i="light">Yorug‘</option></select></div>
+  <div class="row"><label data-i="shadows">Soyalar</label><select id="sSh"><option value="1">On</option><option value="0">Off</option></select></div>
+  <div class="row"><label data-i="fps">FPS</label><select id="sFps"><option value="1">On</option><option value="0">Off</option></select></div>
+  <p class="p" data-i="perfnote">Adaptiv piksel zichligi: FPS uzoq vaqt 30 dan past bo‘lsa, ruxsat avtomatik pasaytiriladi. 60 FPS maqsad qilingan, lekin kafolatlanmaydi.</p>
+  <div class="btns"><button class="pri" data-close data-i="close">Yopish</button></div>
+</div></div>
+
+<div class="modal" id="mAdm"><div class="mbox">
+  <h2 data-i="adm_title">Admin panel</h2>
+  <p class="p" data-i="adm_note"></p>
+  <div class="row"><label data-i="adm_room">Xona</label><select id="aSel"></select></div>
+  <div class="row"><label>Room ID</label><input id="aId" disabled></div>
+  <div class="row"><label>Nomi (UZ)</label><input id="aNuz"></div>
+  <div class="row"><label>Название (RU)</label><input id="aNru"></div>
+  <div class="row"><label>Name (EN)</label><input id="aNen"></div>
+  <div class="row"><label data-i="category">Kategoriya</label><select id="aCat"></select></div>
+  <div class="row"><label data-i="floor">Qavat</label><select id="aFl"></select></div>
+  <div class="row"><label data-i="area">Maydoni (m²)</label><input id="aArea" type="number" min="0"></div>
+  <div class="row"><label data-i="cap">Sig‘imi</label><input id="aCap" type="number" min="0"></div>
+  <div class="row"><label data-i="desc">Tavsif (UZ)</label><textarea id="aDesc" rows="3"></textarea></div>
+  <div class="row"><label data-i="src">Manba</label><input id="aSrc"></div>
+  <div class="row"><label data-i="status">Holat</label><select id="aSt"><option>Verified</option><option>Estimated</option><option>Conceptual</option><option>Unknown</option></select></div>
+  <div class="row"><label data-i="adm_photo">Fotosurat</label><input id="aPh" type="file" accept="image/*"></div>
+  <div class="row"><label data-i="adm_glb">GLB model</label><input id="aGlb" type="file" accept=".glb,.gltf"></div>
+  <div class="btns">
+    <button class="pri" id="aSave" data-i="adm_save">Saqlash</button>
+    <button id="aNew" data-i="adm_new">Yangi xona</button>
+    <button class="dan" id="aDel" data-i="adm_del">O‘chirish</button>
+  </div>
+  <h3 style="margin-top:18px">JSON</h3>
+  <textarea id="aJson" rows="6" spellcheck="false"></textarea>
+  <div class="btns">
+    <button id="aExp" data-i="adm_export">JSON eksport</button>
+    <button id="aCopy" data-i="adm_copy">Nusxa olish</button>
+    <label class="btns" style="margin:0"><input id="aJf" type="file" accept=".json" style="max-width:190px"></label>
+    <button id="aImp" data-i="adm_apply">Importni qo‘llash</button>
+    <button class="dan" id="aRes" data-i="adm_resetall">Standartga qaytish</button>
+    <button data-close data-i="close">Yopish</button>
+  </div>
+</div></div>
+<div id="toast"></div>
+
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}</script>
+<script type="module">
+import * as THREE from 'three';
+import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
+import {RoomEnvironment} from 'three/addons/environments/RoomEnvironment.js';
+import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
+
+/* ======================= I18N ======================= */
+const I={
+uz:{exterior:'Tashqi',interior:'Ichki',tour:'Virtual tur',full:'To‘liq ekran',settings:'Sozlamalar',admin:'Admin',floors:'QAVATLAR',all:'Barchasi',cats:'KATEGORIYALAR',search:'Xona yoki stend qidirish…',rooms:'XONALAR',views:'KO‘RINISH REJIMLARI',iso:'Izometrik',top:'Yuqoridan',exploded:'Exploded',cutaway:'Cutaway',roof:'Tom: yashir',wire:'Wireframe',status:'TASDIQLANISH HOLATI',zin:'Yaqinlashtirish',zout:'Uzoqlashtirish',rotate:'Avto-aylantirish',reset:'Kamerani tiklash',daynight:'Kun / Tun',cam:'Kamera: Orbit / Birinchi shaxs',category:'Kategoriya',floor:'Qavat',area:'Maydoni',cap:'Sig‘imi',func:'Vazifasi',desc:'Tavsif',photo:'Fotosurat',src:'Manba',obj:'3D obyekt ID',stands:'Stendlar',visit:'Virtual ko‘rish',nophoto:'Fotosurat yuklanmagan (Admin orqali qo‘shish mumkin)',unknown:'Ma’lum emas',quality:'Grafika sifati',theme:'Interfeys mavzusi',dark:'Qorong‘i',light:'Yorug‘',shadows:'Soyalar',fps:'FPS hisoblagich',close:'Yopish',building:'Bino haqida',reliab:'Ma’lumotlar ishonchliligi',hint:'W/A/S/D — yurish · Shift — tez · Sichqoncha — qarash · Scroll — zoom · ESC — chiqish',hintTouch:'Joystik — yurish · Ekranni suring — qarash',banner:'<b>Konseptual model.</b> Bino geometriyasi — rasmlarsiz konseptual rekonstruksiya. 1–2-qavat sxemalari — siz yuklagan tadbir rejalaridan.',noresults:'Hech narsa topilmadi',tier:'Daraja',stand:'Stend',pick:'Xonani tanlang yoki 3D modelda bosing.',
+st_Verified:'Tasdiqlangan',st_Estimated:'Taxminiy',st_Conceptual:'Konseptual',st_Unknown:'Ma’lumot yo‘q',
+c_public:'Ommaviy hudud',c_partners:'Hamkorlar zonasi',c_event:'Tadbirlar zali',c_exhibition:'Ko‘rgazma zali',c_lab:'Ijodiy laboratoriya',c_workshop:'Ijodiy ustaxona',c_service:'Xonalar bloki',
+adm_title:'Admin panel',adm_room:'Xona',adm_new:'Yangi xona',adm_save:'Saqlash',adm_del:'O‘chirish',adm_photo:'Fotosurat',adm_glb:'GLB model',adm_export:'JSON eksport',adm_import:'JSON import',adm_copy:'Nusxa olish',adm_apply:'Importni qo‘llash',adm_resetall:'Standartga qaytish',adm_note:'Demo rejim: o‘zgarishlar faqat shu brauzerning LocalStorage’ida saqlanadi. Ko‘p foydalanuvchili tizim uchun backend (API + baza) va autentifikatsiya kerak. GLB model faqat joriy sessiyada turadi.',saved:'Saqlandi',copied:'Nusxa olindi',glbok:'GLB model xonaga joylandi',badjson:'JSON xato — import bekor qilindi',imported:'Import qo‘llandi',perfnote:'Adaptiv piksel zichligi: FPS uzoq vaqt 30 dan past bo‘lsa, ruxsat avtomatik pasaytiriladi. 60 FPS maqsad, lekin kafolat emas.',m2:'m²',people:'kishi',loading:'Yuklanmoqda…'},
+ru:{exterior:'Экстерьер',interior:'Интерьер',tour:'Виртуальный тур',full:'Полный экран',settings:'Настройки',admin:'Админ',floors:'ЭТАЖИ',all:'Все',cats:'КАТЕГОРИИ',search:'Поиск зала или стенда…',rooms:'ПОМЕЩЕНИЯ',views:'РЕЖИМЫ ВИДА',iso:'Изометрия',top:'Сверху',exploded:'Разнесённый',cutaway:'Разрез',roof:'Скрыть крышу',wire:'Каркас',status:'СТАТУС ДАННЫХ',zin:'Приблизить',zout:'Отдалить',rotate:'Автоповорот',reset:'Сбросить камеру',daynight:'День / Ночь',cam:'Камера: орбита / от первого лица',category:'Категория',floor:'Этаж',area:'Площадь',cap:'Вместимость',func:'Назначение',desc:'Описание',photo:'Фото',src:'Источник',obj:'ID 3D-объекта',stands:'Стенды',visit:'Виртуальный осмотр',nophoto:'Фото не загружено (можно добавить в админке)',unknown:'Нет данных',quality:'Качество графики',theme:'Тема интерфейса',dark:'Тёмная',light:'Светлая',shadows:'Тени',fps:'Счётчик FPS',close:'Закрыть',building:'О здании',reliab:'Надёжность данных',hint:'W/A/S/D — ходьба · Shift — быстрее · Мышь — обзор · Колесо — зум · ESC — выход',hintTouch:'Джойстик — ходьба · Свайп — обзор',banner:'<b>Концептуальная модель.</b> Геометрия здания — концептуальная реконструкция. Схемы 1–2 этажей — из ваших планов мероприятия.',noresults:'Ничего не найдено',tier:'Уровень',stand:'Стенд',pick:'Выберите помещение в списке или кликните по модели.',
+st_Verified:'Подтверждено',st_Estimated:'Оценка',st_Conceptual:'Концепт',st_Unknown:'Нет данных',
+c_public:'Общая зона',c_partners:'Зона партнёров',c_event:'Зал мероприятий',c_exhibition:'Выставочный зал',c_lab:'Творческая лаборатория',c_workshop:'Творческая мастерская',c_service:'Блок помещений',
+adm_title:'Админ-панель',adm_room:'Помещение',adm_new:'Новое помещение',adm_save:'Сохранить',adm_del:'Удалить',adm_photo:'Фото',adm_glb:'GLB-модель',adm_export:'Экспорт JSON',adm_import:'Импорт JSON',adm_copy:'Копировать',adm_apply:'Применить импорт',adm_resetall:'Сброс к исходным',adm_note:'Демо: изменения хранятся только в LocalStorage этого браузера. Для многопользовательской системы нужен бэкенд (API + БД) и аутентификация. GLB-модель живёт только в текущей сессии.',saved:'Сохранено',copied:'Скопировано',glbok:'GLB-модель размещена в помещении',badjson:'Ошибка JSON — импорт отменён',imported:'Импорт применён',perfnote:'Адаптивное разрешение: при FPS ниже 30 разрешение снижается автоматически. Цель — 60 FPS, но без гарантии.',m2:'м²',people:'чел.',loading:'Загрузка…'},
+en:{exterior:'Exterior',interior:'Interior',tour:'Virtual Tour',full:'Fullscreen',settings:'Settings',admin:'Admin',floors:'FLOORS',all:'All',cats:'CATEGORIES',search:'Search rooms or stands…',rooms:'ROOMS',views:'VIEW MODES',iso:'Isometric',top:'Top view',exploded:'Exploded',cutaway:'Cutaway',roof:'Hide roof',wire:'Wireframe',status:'DATA STATUS',zin:'Zoom in',zout:'Zoom out',rotate:'Auto-rotate',reset:'Reset camera',daynight:'Day / Night',cam:'Camera: Orbit / First person',category:'Category',floor:'Floor',area:'Area',cap:'Capacity',func:'Function',desc:'Description',photo:'Photo',src:'Source',obj:'3D object ID',stands:'Stands',visit:'Virtual visit',nophoto:'No photo uploaded (add one in Admin)',unknown:'Unknown',quality:'Graphics quality',theme:'UI theme',dark:'Dark',light:'Light',shadows:'Shadows',fps:'FPS counter',close:'Close',building:'About the building',reliab:'Data reliability',hint:'W/A/S/D — walk · Shift — run · Mouse — look · Scroll — zoom · ESC — exit',hintTouch:'Joystick — walk · Swipe — look',banner:'<b>Conceptual model.</b> Building geometry is a conceptual reconstruction. Floor 1–2 layouts come from your uploaded event plans.',noresults:'Nothing found',tier:'Tier',stand:'Stand',pick:'Pick a room in the list or click the model.',
+st_Verified:'Verified',st_Estimated:'Estimated',st_Conceptual:'Conceptual',st_Unknown:'Unknown',
+c_public:'Public area',c_partners:'Partner zone',c_event:'Event hall',c_exhibition:'Exhibition hall',c_lab:'Creative lab',c_workshop:'Creative workshop',c_service:'Room block',
+adm_title:'Admin panel',adm_room:'Room',adm_new:'New room',adm_save:'Save',adm_del:'Delete',adm_photo:'Photo',adm_glb:'GLB model',adm_export:'Export JSON',adm_import:'Import JSON',adm_copy:'Copy',adm_apply:'Apply import',adm_resetall:'Reset to defaults',adm_note:'Demo: changes live only in this browser’s LocalStorage. A multi-user system needs a backend (API + database) and authentication. Uploaded GLB lives for this session only.',saved:'Saved',copied:'Copied',glbok:'GLB model placed in the room',badjson:'Invalid JSON — import cancelled',imported:'Import applied',perfnote:'Adaptive pixel ratio: if FPS stays below 30, resolution drops automatically. 60 FPS is the target, not a guarantee.',m2:'m²',people:'people',loading:'Loading…'}
+};
+let LANG='uz';
+const t=k=>(I[LANG][k]??I.uz[k]??k);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const L=o=>o==null?'':(typeof o==='string'?o:(o[LANG]||o.uz||''));
+
+/* ======================= DATA ======================= */
+// Plan pixel → metres. Scales are assumptions (plans have no dimension lines) → all sizes are Estimated.
+const P1=(px,py)=>[(px-1000)*0.034,20+(py-1295)*0.034];
+const P2=(px,py)=>[(px-827)*0.04,(py-662)*0.04];
+const MAP={p1:P1,p2:P2,m:(x,z)=>[x,z]};
+const FLOORS=[
+ {id:'f1',n:{uz:'1-qavat',ru:'1 этаж',en:'Floor 1'},y:1.2,status:'Verified',src:'Tadbir rejasi «1 etaj SILVER va GOLD hamkorlar stendlari»'},
+ {id:'f2',n:{uz:'2-qavat',ru:'2 этаж',en:'Floor 2'},y:7.2,status:'Verified',src:'Tadbir rejasi «2 etaj – Hamkorlar stendi va Networking zona»'},
+ {id:'demo',n:{uz:'Demo qavat',ru:'Демо-этаж',en:'Demo floor'},y:13.2,status:'Conceptual',src:'Konseptual — haqiqiy reja emas'}
+];
+const CATS={public:'#3B82F6',partners:'#D4AF37',event:'#ef4444',exhibition:'#22c55e',lab:'#06b6d4',workshop:'#f97316',service:'#94A3B8'};
+const SRC_EVT1='Foydalanuvchi yuklagan tadbir rejasi: 1 etaj SILVER va GOLD hamkorlar stendlari (+ 1 etaj GOLD hamkorlar xonasi)';
+const SRC_EVT2='Foydalanuvchi yuklagan tadbir rejasi: 2 etaj – Hamkorlar stendi va Networking zona';
+const SRC_YAK='yakkasaroy.tashkent.uz — 3 ta ko‘rgazma zali va katta tadbirlar zali mavjudligi; joylashuvi manbada yo‘q';
+const ROOMS_DEFAULT=[
+ {id:'F1-FOYER',name:{uz:'Asosiy foye',ru:'Главное фойе',en:'Main foyer'},cat:'public',floor:'f1',map:'p1',r:[125,840,1880,1290],area:null,cap:null,
+  func:{uz:'Kirish, ro‘yxatdan o‘tish, LED ekran, SILVER/GOLD hamkorlar stendlari',ru:'Вход, регистрация, LED-экран, стенды партнёров SILVER/GOLD',en:'Entrance, registration, LED screen, SILVER/GOLD partner stands'},
+  desc:{uz:'Asosiy kirishdan keyingi keng foye. Stendlar, bannerlar, ro‘yxatdan o‘tish stoli va LED ekran tadbir rejasiga ko‘ra joylashtirilgan (vaqtinchalik tadbir joylashuvi).',ru:'Просторное фойе за главным входом. Стенды, баннеры, стойка регистрации и LED-экран — по плану мероприятия (временная расстановка).',en:'Wide foyer behind the main entrance. Stands, banners, registration desk and LED screen follow the event plan (temporary event layout).'},
+  src:SRC_EVT1,status:'Verified'},
+ {id:'F1-GOLD',name:{uz:'GOLD hamkorlar xonasi',ru:'Зал GOLD-партнёров',en:'GOLD partners hall'},cat:'partners',floor:'f1',map:'p1',r:[600,370,1355,825],area:null,cap:null,
+  func:{uz:'GOLD darajali hamkorlar stendlari, aylanma marshrut',ru:'Стенды партнёров уровня GOLD, круговой маршрут',en:'GOLD-tier partner stands, loop route'},
+  desc:{uz:'Foyedan LED devor ortidagi zal. Yuklangan ikki rejada stendlar tartibi biroz farq qiladi; bu yerda umumiy SILVER/GOLD rejasi ishlatilgan.',ru:'Зал за LED-стеной фойе. В двух загруженных планах расстановка немного отличается; здесь использован общий план SILVER/GOLD.',en:'Hall behind the foyer’s LED wall. The two uploaded plans arrange stands slightly differently; the combined SILVER/GOLD plan is used here.'},
+  src:SRC_EVT1,status:'Verified'},
+ {id:'F1-ROOMS',name:{uz:'Xonalar bloki (6 xona)',ru:'Блок помещений (6)',en:'Room block (6 rooms)'},cat:'service',floor:'f1',map:'p1',r:[1500,240,1920,815],area:null,cap:null,
+  func:{uz:'Rejada «Xonalar» deb belgilangan; vazifasi ko‘rsatilmagan',ru:'На плане обозначено «Xonalar»; назначение не указано',en:'Marked “Xonalar” on the plan; function not given'},
+  desc:{uz:'Oltita xona joylashuvi rejadan olingan. Ichki jihozlari konseptual.',ru:'Расположение шести комнат взято из плана. Интерьер концептуальный.',en:'Six room positions taken from the plan. Interiors are conceptual.'},
+  src:SRC_EVT1,status:'Verified'},
+ {id:'F2-NET',name:{uz:'Networking zona / Trening zal',ru:'Нетворкинг-зона / Тренинг-зал',en:'Networking zone / Training hall'},cat:'event',floor:'f2',map:'p2',r:[562,542,1120,1094],area:null,cap:100,
+  func:{uz:'1-kun: 100 kishilik networking zona; 2-kun: trening zal',ru:'День 1: нетворкинг на 100 человек; день 2: тренинг-зал',en:'Day 1: networking zone for 100; Day 2: training hall'},
+  desc:{uz:'Sig‘imi (100 kishi) rejadagi yozuvdan. Ekran va orqa panel rejadagi joyida.',ru:'Вместимость (100 чел.) указана на плане. Экран и задник — по плану.',en:'Capacity (100) is written on the plan. Screen and backdrop placed per plan.'},
+  src:SRC_EVT2,status:'Verified'},
+ {id:'F2-PARTNERS',name:{uz:'2-qavat hamkorlar stendlari',ru:'Стенды партнёров 2 этажа',en:'Floor 2 partner stands'},cat:'partners',floor:'f2',map:'p2',r:[60,210,1594,1116],area:null,cap:null,
+  func:{uz:'Davlat agentliklari va ta’lim hamkorlari stendlari, o‘rindiqli hudud',ru:'Стенды госагентств и образовательных партнёров, зона с местами',en:'Government agency and education partner stands, seating areas'},
+  desc:{uz:'Uch yoysimon stend qatori va yon devorlar bo‘ylab agentlik stendlari. O‘rindiqlar soni sxematik.',ru:'Три дуги стендов и стенды агентств вдоль боковых стен. Число мест схематично.',en:'Three arcs of stands plus agency stands along side walls. Seat count is schematic.'},
+  src:SRC_EVT2,status:'Verified'},
+ {id:'D-HALL',name:{uz:'Katta tadbirlar zali',ru:'Большой зал мероприятий',en:'Large event hall'},cat:'event',floor:'demo',map:'m',r:[-30,-20,-3,4],area:null,cap:null,
+  func:{uz:'Madaniy-ma’rifiy tadbirlar',ru:'Культурно-просветительские мероприятия',en:'Cultural and educational events'},
+  desc:{uz:'Zal mavjudligi manbada tasdiqlangan; qavati, o‘lchami va interyeri konseptual. 1-qavat rejasidagi «Zalga kirish» belgisi zalga olib boradi, lekin zalning o‘zi rejada yo‘q.',ru:'Наличие зала подтверждено; этаж, размеры и интерьер — концепт. Отметка «Zalga kiriş» на плане 1 этажа ведёт к залу, но сам зал не показан.',en:'The hall’s existence is sourced; its floor, size and interior are conceptual. The “Zalga kiriş” mark on the Floor 1 plan leads to it, but the hall itself is not drawn.'},
+  src:SRC_YAK,status:'Conceptual'},
+ {id:'D-EX1',name:{uz:'Ko‘rgazma zali №1',ru:'Выставочный зал №1',en:'Exhibition hall No. 1'},cat:'exhibition',floor:'demo',map:'m',r:[3,-20,30,-9],area:null,cap:null,func:{uz:'Ko‘rgazmalar',ru:'Выставки',en:'Exhibitions'},desc:{uz:'Mavjudligi tasdiqlangan, joylashuvi va interyeri konseptual.',ru:'Наличие подтверждено, расположение и интерьер — концепт.',en:'Existence sourced; location and interior conceptual.'},src:SRC_YAK,status:'Conceptual'},
+ {id:'D-EX2',name:{uz:'Ko‘rgazma zali №2',ru:'Выставочный зал №2',en:'Exhibition hall No. 2'},cat:'exhibition',floor:'demo',map:'m',r:[3,-8,30,4],area:null,cap:null,func:{uz:'Ko‘rgazmalar',ru:'Выставки',en:'Exhibitions'},desc:{uz:'Mavjudligi tasdiqlangan, joylashuvi va interyeri konseptual.',ru:'Наличие подтверждено, расположение и интерьер — концепт.',en:'Existence sourced; location and interior conceptual.'},src:SRC_YAK,status:'Conceptual'},
+ {id:'D-EX3',name:{uz:'Ko‘rgazma zali №3',ru:'Выставочный зал №3',en:'Exhibition hall No. 3'},cat:'exhibition',floor:'demo',map:'m',r:[-30,8,-11,20],area:null,cap:null,func:{uz:'Ko‘rgazmalar',ru:'Выставки',en:'Exhibitions'},desc:{uz:'Mavjudligi tasdiqlangan, joylashuvi va interyeri konseptual.',ru:'Наличие подтверждено, расположение и интерьер — концепт.',en:'Existence sourced; location and interior conceptual.'},src:SRC_YAK,status:'Conceptual'},
+ {id:'D-LAB',name:{uz:'Ijodiy laboratoriya',ru:'Творческая лаборатория',en:'Creative lab'},cat:'lab',floor:'demo',map:'m',r:[-9,8,9,20],area:null,cap:null,func:{uz:'Ijodiy mashg‘ulotlar',ru:'Творческие занятия',en:'Creative sessions'},desc:{uz:'Funksiya master-promptda keltirilgan; joylashuv va jihozlar konseptual.',ru:'Функция из мастер-промпта; расположение и оснащение — концепт.',en:'Function from the master prompt; location and fit-out conceptual.'},src:'Master-prompt',status:'Conceptual'},
+ {id:'D-WS',name:{uz:'Ijodiy ustaxona',ru:'Творческая мастерская',en:'Creative workshop'},cat:'workshop',floor:'demo',map:'m',r:[11,8,30,20],area:null,cap:null,func:{uz:'Amaliy ijod',ru:'Практическое творчество',en:'Hands-on making'},desc:{uz:'Funksiya master-promptda keltirilgan; joylashuv va jihozlar konseptual.',ru:'Функция из мастер-промпта; расположение и оснащение — концепт.',en:'Function from the master prompt; location and fit-out conceptual.'},src:'Master-prompt',status:'Conceptual'}
+];
+const GOLD=new Set(['Brrauf Mebel','BoostU','Bildung & Beruf','Result','CAU','Everest','Thompson School','Cambridge LC','English Life','MAAB Innovation','Topex','Horion','BIR Group','Mendeleyev','SOF·ILM','StudyIn','Ilm markazi','Polyglot','Ustoz Akademiyasi','Webster University','Turin Politexnika','Najot Ta’lim','Blitz','IT CUP','Test In','TimePay','Neotouch','Pro Sales']);
+// stands: [name, px, py, w, d, rotY, room]
+const S=Math.PI;
+const STANDS1=[
+ ...['English Life','Millat Umidi','Sarbon Universiteti','Webster University','Turin Politexnika','CAU'].map((n,i)=>[n,746+i*92,415,2.9,1.1,0,'F1-GOLD']),
+ ...['Blitz','Najot Ta’lim','Innovative Centre','Bildung & Beruf'].map((n,i)=>[n,648,488+i*70,2.2,1.1,S/2,'F1-GOLD']),
+ ...['Polyglot','MAAB Innovation','Thompson School','Cambridge LC'].map((n,i)=>[n,853+i*86,558,2.8,1.1,S,'F1-GOLD']),
+ ...['SOF·ILM','Result','BIR Group','Everest'].map((n,i)=>[n,853+i*86,628,2.8,1.1,0,'F1-GOLD']),
+ ...['IELTS Zone','Ilm markazi','Mendeleyev','StudyIn','Topex'].map((n,i)=>[n,770+i*87,772,2.8,1.1,S,'F1-GOLD']),
+ ...['eduLime','Pro Sales','Tajman'].map((n,i)=>[n,573+i*74,873,2.4,1.1,0,'F1-FOYER']),
+ ['IT CUP',178,940,3.2,1.2,S/2,'F1-FOYER'],['BTech',178,1043,3.2,1.2,S/2,'F1-FOYER'],
+ ...['modme','Edu tizim','Test In','SoffCRM'].map((n,i)=>[n,262+i*80,1150+i*16,2.7,1.1,S-0.17,'F1-FOYER']),
+ ['Ustoz Akademiyasi',711,1212,2.6,1.1,S,'F1-FOYER'],['Horion',1277,1222,2.6,1.1,S,'F1-FOYER'],
+ ...['Mockchi','Brrauf Mebel','Neotouch','ITLine'].map((n,i)=>[n,1412+i*83,1197-i*11,2.7,1.1,S+0.14,'F1-FOYER']),
+ ['Al Muamalat',1823,995,3.4,1.2,-S/2,'F1-FOYER'],['TimePay',1823,1095,3.4,1.2,-S/2,'F1-FOYER'],['BoostU',1512,870,2.4,1.1,0,'F1-FOYER']
+];
+const arc=(names,x0,y0,x1,y1,rot)=>names.map((n,i)=>{const f=(i+.5)/names.length;return [n,x0+(x1-x0)*f,y0+(y1-y0)*f,3.0,1.1,rot,'F2-PARTNERS']});
+const STANDS2=[
+ ...arc(['IBRAT','Ustoz AI','Mutolaa','Top Coach','UzCombinator','Ko‘mak'],125,385,550,285,0.225),
+ ...arc(['British Council','SAT Club','Edu Zone','Hamkor (gerb)','漢學 Hanxue'],670,268,1032,268,0),
+ ...arc(['Schoolify','UzChess','Hamkor (gerb)','Yoshlar Ventures','Hamkor (agentlik)','Yonda'],1100,285,1535,385,-0.235),
+ ...['Yoshlar ishlari agentligi','Kasbiy ta’lim agentligi','UzSAMA'].map((n,i)=>[n,105,604+i*143,5.4,1.2,S/2,'F2-PARTNERS']),
+ ...['Sportni rivojlantirish vazirligi','Milliy tiklanish DP','Migratsiya agentligi'].map((n,i)=>[n,1550,596+i*143,5.4,1.2,-S/2,'F2-PARTNERS'])
+];
+
+let ROOMS;
+function loadRooms(){try{const s=localStorage.getItem('yis3d_rooms');if(s){const a=JSON.parse(s);if(Array.isArray(a))return a}}catch(e){}return JSON.parse(JSON.stringify(ROOMS_DEFAULT))}
+function persist(){try{localStorage.setItem('yis3d_rooms',JSON.stringify(ROOMS))}catch(e){toast('LocalStorage: '+e.message)}}
+ROOMS=loadRooms();
+const rectM=r=>{const f=MAP[r.map]||MAP.m;const a=f(r.r[0],r.r[1]),b=f(r.r[2],r.r[3]);return [Math.min(a[0],b[0]),Math.min(a[1],b[1]),Math.max(a[0],b[0]),Math.max(a[1],b[1])]};
+
+/* ======================= STATE ======================= */
+const st={mode:'ext',floor:'all',exploded:false,cutaway:false,roofHidden:false,wire:false,night:false,cam:'orbit',auto:false,sel:null,selStand:null,cats:new Set(Object.keys(CATS)),stats:new Set(['Verified','Estimated','Conceptual','Unknown']),q:'',quality:'High',shadows:true,showFps:true};
+
+/* ======================= THREE SETUP ======================= */
+const stage=document.getElementById('stage');
+const renderer=new THREE.WebGLRenderer({antialias:true,powerPreference:'high-performance'});
+renderer.outputColorSpace=THREE.SRGBColorSpace;
+renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=1.0;
+renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFSoftShadowMap;
+stage.prepend(renderer.domElement);
+const scene=new THREE.Scene();
+const camera=new THREE.PerspectiveCamera(50,1,0.1,2000);
+camera.position.set(70,38,95);
+const controls=new OrbitControls(camera,renderer.domElement);
+controls.target.set(0,8,0);controls.enableDamping=true;controls.maxPolarAngle=Math.PI*0.495;controls.minDistance=4;controls.maxDistance=320;
+const pmrem=new THREE.PMREMGenerator(renderer);
+scene.environment=pmrem.fromScene(new RoomEnvironment(),0.04).texture;
+scene.fog=new THREE.Fog(0xcfe3f2,180,520);
+
+const hemi=new THREE.HemisphereLight(0xdfefff,0x5b6b4a,0.9);scene.add(hemi);
+const sun=new THREE.DirectionalLight(0xfff3dd,2.4);sun.position.set(60,90,70);sun.castShadow=true;
+Object.assign(sun.shadow.camera,{left:-90,right:90,top:90,bottom:-90,near:10,far:300});sun.shadow.bias=-0.0004;sun.shadow.normalBias=0.03;
+scene.add(sun);
+
+/* procedural textures */
+function canvasTex(w,h,draw,rep){const c=document.createElement('canvas');c.width=w;c.height=h;draw(c.getContext('2d'),w,h);const tx=new THREE.CanvasTexture(c);tx.colorSpace=THREE.SRGBColorSpace;tx.anisotropy=4;if(rep){tx.wrapS=tx.wrapT=THREE.RepeatWrapping;tx.repeat.set(rep[0],rep[1])}return tx}
+const rnd=(()=>{let s=7;return()=>(s=(s*16807)%2147483647)/2147483647})();
+const marbleTx=canvasTex(512,512,(g,w,h)=>{g.fillStyle='#f2f0ec';g.fillRect(0,0,w,h);for(let i=0;i<26;i++){g.strokeStyle=`rgba(120,120,130,${0.05+rnd()*0.12})`;g.lineWidth=0.5+rnd()*1.6;g.beginPath();let x=rnd()*w,y=0;g.moveTo(x,y);while(y<h){x+=(rnd()-.5)*40;y+=10+rnd()*20;g.lineTo(x,y)}g.stroke()}g.strokeStyle='rgba(0,0,0,.06)';for(let i=0;i<=w;i+=128){g.beginPath();g.moveTo(i,0);g.lineTo(i,h);g.moveTo(0,i);g.lineTo(w,i);g.stroke()}},[8,8]);
+const woodTx=canvasTex(256,256,(g,w,h)=>{for(let y=0;y<h;y+=4){const v=150+rnd()*40;g.fillStyle=`rgb(${v},${v*0.68|0},${v*0.42|0})`;g.fillRect(0,y,w,4)}},[2,2]);
+const carpetTx=canvasTex(128,128,(g,w,h)=>{g.fillStyle='#1e2a44';g.fillRect(0,0,w,h);for(let i=0;i<1600;i++){g.fillStyle=`rgba(255,255,255,${rnd()*0.05})`;g.fillRect(rnd()*w,rnd()*h,1,1)}},[10,10]);
+const pavingTx=canvasTex(256,256,(g,w,h)=>{g.fillStyle='#d9d6cf';g.fillRect(0,0,w,h);g.strokeStyle='rgba(0,0,0,.12)';for(let i=0;i<=w;i+=32){g.beginPath();g.moveTo(i,0);g.lineTo(i,h);g.moveTo(0,i);g.lineTo(w,i);g.stroke()}},[30,30]);
+const grassTx=canvasTex(256,256,(g,w,h)=>{g.fillStyle='#5f8a3e';g.fillRect(0,0,w,h);for(let i=0;i<3000;i++){g.fillStyle=`rgba(${30+rnd()*60|0},${90+rnd()*60|0},${20+rnd()*30|0},.5)`;g.fillRect(rnd()*w,rnd()*h,2,2)}},[80,80]);
+
+const MATS=[];
+const M=(o,C=THREE.MeshStandardMaterial)=>{const m=new C(o);MATS.push(m);return m};
+const mStone=M({color:0xf4f2ee,map:marbleTx,roughness:0.45,metalness:0});
+const mStoneDim=M({color:0xe8e4dc,roughness:0.7});
+const mGlass=M({color:0x8fb7d1,metalness:0.2,roughness:0.06,transparent:true,opacity:0.42,envMapIntensity:1.6,emissive:0x000000},THREE.MeshPhysicalMaterial);
+const mDark=M({color:0x1a2433,roughness:0.3,metalness:0.6});
+const mMetal=M({color:0x9aa3ae,roughness:0.3,metalness:0.9});
+const mGoldM=M({color:0xd4af37,roughness:0.3,metalness:0.85});
+const mWood=M({color:0xffffff,map:woodTx,roughness:0.6});
+const mFloor=M({color:0xffffff,map:marbleTx,roughness:0.25,metalness:0.05});
+const mCarpet=M({color:0xffffff,map:carpetTx,roughness:0.95});
+const mWall=M({color:0xe9e6e0,roughness:0.85});
+const mPave=M({color:0xffffff,map:pavingTx,roughness:0.9});
+const mGrass=M({color:0xffffff,map:grassTx,roughness:1});
+const mTrunk=M({color:0x6b4a2f,roughness:1});
+const mLeaf=M({color:0x4d7f36,roughness:0.9});
+const mLamp=M({color:0xfff2cc,emissive:0x000000,roughness:0.3});
+const mScreen=M({color:0x0b1120,emissive:0x1d4ed8,emissiveIntensity:0.35,roughness:0.2});
+const mFabric=M({color:0x334155,roughness:0.95});
+const mTable=M({color:0xd8c3a5,roughness:0.7});
+const mPink=M({color:0xf5c2c2,roughness:0.7});
+const mWater=M({color:0x4f8fbf,roughness:0.05,metalness:0.3});
+
+const box=(w,h,d,m,x,y,z,parent,shadow=true)=>{const o=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),m);o.position.set(x,y,z);o.castShadow=shadow;o.receiveShadow=true;parent.add(o);return o};
+
+/* ======================= LANDSCAPE ======================= */
+const land=new THREE.Group();scene.add(land);
+{const g=new THREE.Mesh(new THREE.PlaneGeometry(900,900),mGrass);g.rotation.x=-Math.PI/2;g.receiveShadow=true;land.add(g);
+ box(130,0.12,80,mPave,0,0.06,62,land,false); // plaza
+ box(160,0.1,10,mDark,0,0.05,108,land,false); // avenue strip (conceptual)
+ [-48,48].forEach(x=>box(6,0.1,120,mPave,x,0.05,10,land,false));
+ // lawns + flower beds
+ const beds=[[-36,55],[36,55],[-36,78],[36,78]];
+ beds.forEach(([x,z])=>{box(22,0.3,14,mGrass,x,0.15,z,land,false);box(23,0.35,0.4,mStoneDim,x,0.18,z-7,land,false)});
+ const fl=new THREE.InstancedMesh(new THREE.SphereGeometry(0.28,6,5),M({color:0xffffff,roughness:0.8}),520);const col=new THREE.Color();const mx=new THREE.Matrix4();let k=0;
+ beds.forEach(([x,z])=>{for(let i=0;i<130;i++){mx.makeTranslation(x+(rnd()-.5)*20,0.45,z+(rnd()-.5)*12);fl.setMatrixAt(k,mx);col.set([0xe11d48,0xfacc15,0xf97316,0xffffff,0xa855f7][k%5]);fl.setColorAt(k,col);k++}});
+ land.add(fl);
+ // fountain (conceptual)
+ const fb=new THREE.Mesh(new THREE.CylinderGeometry(7,7.4,0.8,40),mStone);fb.position.set(0,0.4,66);fb.receiveShadow=true;land.add(fb);
+ const fw=new THREE.Mesh(new THREE.CylinderGeometry(6.4,6.4,0.2,40),mWater);fw.position.set(0,0.75,66);land.add(fw);
+ // trees (instanced)
+ const pts=[];for(let z=-34;z<=96;z+=9){pts.push([-56,z],[56,z])}for(let z=48;z<=96;z+=10){pts.push([-24,z],[24,z])}for(let x=-40;x<=40;x+=10)pts.push([x,-36]);
+ const tr=new THREE.InstancedMesh(new THREE.CylinderGeometry(0.25,0.35,4,6),mTrunk,pts.length);
+ const cr=new THREE.InstancedMesh(new THREE.IcosahedronGeometry(2.6,1),mLeaf,pts.length);tr.castShadow=cr.castShadow=true;
+ pts.forEach(([x,z],i)=>{mx.makeTranslation(x,2,z);tr.setMatrixAt(i,mx);const s=0.85+rnd()*0.4;mx.makeScale(s,s*1.15,s).setPosition(x,5.2*s,z);cr.setMatrixAt(i,mx)});
+ land.add(tr,cr);
+}
+// lamps
+const lampLights=[];
+{const pos=[];for(let z=42;z<=96;z+=11)pos.push([-14,z],[14,z]);
+ const pole=new THREE.InstancedMesh(new THREE.CylinderGeometry(0.1,0.14,5,8),mMetal,pos.length);
+ const head=new THREE.InstancedMesh(new THREE.SphereGeometry(0.45,12,8),mLamp,pos.length);const mx=new THREE.Matrix4();
+ pos.forEach(([x,z],i)=>{mx.makeTranslation(x,2.5,z);pole.setMatrixAt(i,mx);mx.makeTranslation(x,5.2,z);head.setMatrixAt(i,mx)});land.add(pole,head);
+ [[-14,53],[14,53],[-14,75],[14,75]].forEach(([x,z])=>{const p=new THREE.PointLight(0xffd59a,0,30,1.6);p.position.set(x,5,z);land.add(p);lampLights.push(p)});
+ // facade floodlights
+ [[-20,30],[20,30]].forEach(([x,z])=>{const s=new THREE.SpotLight(0xffe2b0,0,90,0.6,0.6,1.2);s.position.set(x,0.5,z+12);s.target.position.set(x*0.4,14,22);land.add(s,s.target);lampLights.push(s)});
+}
+
+/* ======================= EXTERIOR SHELL ======================= */
+const shell=new THREE.Group();scene.add(shell);
+const shellFront=new THREE.Group();shell.add(shellFront);
+const roof=new THREE.Group();shell.add(roof);
+const W=64,D=44,H0=1.2,HT=19.6;
+{
+ // podium + semicircular forecourt + steps
+ box(72,H0,52,mStone,0,H0/2,0,shell);
+ const pod=new THREE.Mesh(new THREE.CylinderGeometry(18,18,H0,64,1,false,-Math.PI/2,Math.PI),mStone);pod.position.set(0,H0/2,24);pod.receiveShadow=true;shell.add(pod);
+ [[19,0.9],[20,0.6],[21,0.3]].forEach(([r,h])=>{const s=new THREE.Mesh(new THREE.CylinderGeometry(r,r,h,64,1,false,-Math.PI/2,Math.PI),mStoneDim);s.position.set(0,h/2,24);s.receiveShadow=true;shell.add(s)});
+ // side + back walls with window bands
+ const wh=HT-H0,wy=H0+wh/2;
+ box(0.8,wh,D,mStone,-W/2,wy,0,shell);box(0.8,wh,D,mStone,W/2,wy,0,shell);box(W,wh,0.8,mStone,0,wy,-D/2,shell);
+ [4.3,10.3,16.3].forEach(y=>{box(0.2,2.2,D-8,mDark,-W/2-0.45,y,0,shell,false);box(0.2,2.2,D-8,mDark,W/2+0.45,y,0,shell,false);box(W-10,2.2,0.2,mDark,0,y,-D/2-0.45,shell,false)});
+ // front: glass curtain wall + stone wings with fins
+ const glass=new THREE.Mesh(new THREE.BoxGeometry(36,wh,0.15),mGlass);glass.position.set(0,wy,D/2);shellFront.add(glass);
+ const mul=new THREE.InstancedMesh(new THREE.BoxGeometry(0.18,wh,0.35),mMetal,13);const mx=new THREE.Matrix4();
+ for(let i=0;i<13;i++){mx.makeTranslation(-18+i*3,wy,D/2+0.05);mul.setMatrixAt(i,mx)}shellFront.add(mul);
+ [7.2,13.2].forEach(y=>box(36,0.35,0.5,mMetal,0,y,D/2+0.05,shellFront,false));
+ [-1,1].forEach(sg=>{box(14,wh,0.8,mStone,sg*25,wy,D/2,shellFront);
+   const fin=new THREE.InstancedMesh(new THREE.BoxGeometry(0.5,wh-2,1.2),mStone,6);for(let i=0;i<6;i++){mx.makeTranslation(sg*(19.5+i*2.2),wy,D/2+0.9);fin.setMatrixAt(i,mx)}fin.castShadow=true;shellFront.add(fin)});
+ // entrance doors
+ box(10,4.2,0.3,mDark,0,H0+2.1,D/2+0.2,shellFront);box(10.6,0.4,0.6,mGoldM,0,H0+4.4,D/2+0.3,shellFront,false);
+ // semicircular canopy (peshtoq) + 4 columns
+ const can=new THREE.Mesh(new THREE.CylinderGeometry(17,17,1.4,72,1,false,-Math.PI/2,Math.PI),mStone);can.position.set(0,15.3,D/2);can.castShadow=true;shell.add(can);
+ const rim=new THREE.Mesh(new THREE.TorusGeometry(17,0.25,8,72,Math.PI),mGoldM);rim.rotation.x=Math.PI/2;rim.rotation.z=0;rim.position.set(0,14.6,D/2);shell.add(rim);
+ [-60,-20,20,60].forEach(a=>{const r=a*Math.PI/180;const c=new THREE.Mesh(new THREE.CylinderGeometry(0.85,0.95,13.4,24),mStone);c.position.set(14*Math.sin(r),H0+6.7,D/2+14*Math.cos(r));c.castShadow=true;shell.add(c);
+   box(2.4,0.6,2.4,mStoneDim,c.position.x,H0+0.3,c.position.z,shell);box(2.2,0.5,2.2,mStoneDim,c.position.x,14.35,c.position.z,shell)});
+ // sign
+ const sign=canvasTex(2048,200,(g,w,h)=>{g.fillStyle='#f4f2ee';g.fillRect(0,0,w,h);g.fillStyle='#8a6d12';g.font='800 118px Manrope, sans-serif';g.textAlign='center';g.textBaseline='middle';g.fillText('YOSHLAR IJOD SAROYI',w/2,h/2+6)});
+ const sm=M({map:sign,roughness:0.6});const sp=new THREE.Mesh(new THREE.PlaneGeometry(30,2.9),sm);sp.position.set(0,17.9,D/2+0.12);shellFront.add(sp);
+ // roof
+ box(W+1.6,0.8,D+1.6,mStone,0,HT+0.4,0,roof);
+ box(W+2,1.2,0.6,mStone,0,HT+1.2,D/2+0.8,roof);box(W+2,1.2,0.6,mStone,0,HT+1.2,-D/2-0.8,roof);box(0.6,1.2,D+2,mStone,-W/2-0.8,HT+1.2,0,roof);box(0.6,1.2,D+2,mStone,W/2+0.8,HT+1.2,0,roof);
+ box(18,2.4,10,mStoneDim,-14,HT+2,-8,roof);box(10,2,8,mStoneDim,18,HT+1.8,-10,roof);
+ const sky=new THREE.Mesh(new THREE.CylinderGeometry(7,7,1.2,40,1,false,-Math.PI/2,Math.PI),mGlass);sky.position.set(0,HT+1.4,6);roof.add(sky);
+}
+
+/* ======================= INTERIOR FLOORS ======================= */
+const floorGroups={},collide={},pickables=[],roomMeshes={},standMeshes=[];
+const labelCache={};
+function label(text,tier){const key=text+'|'+tier;if(labelCache[key])return labelCache[key];
+ const tx=canvasTex(512,200,(g,w,h)=>{g.fillStyle='#ffffff';g.fillRect(0,0,w,h);g.fillStyle=tier==='GOLD'?'#D4AF37':'#94A3B8';g.fillRect(0,h-22,w,22);g.fillStyle='#0B1120';let s=70;g.font=`800 ${s}px Manrope, sans-serif`;while(g.measureText(text).width>w-40&&s>22){s-=3;g.font=`800 ${s}px Manrope, sans-serif`}g.textAlign='center';g.textBaseline='middle';g.fillText(text,w/2,(h-22)/2)});
+ return labelCache[key]=M({map:tx,roughness:0.6})}
+const mStandBody=M({color:0xf8fafc,roughness:0.5});
+function addAABB(fid,x1,z1,x2,z2){(collide[fid]||(collide[fid]=[])).push([Math.min(x1,x2),Math.min(z1,z2),Math.max(x1,x2),Math.max(z1,z2)])}
+function wall(fid,g,x1,z1,x2,z2,h=4.6,m=mWall,th=0.25){const dx=x2-x1,dz=z2-z1,len=Math.hypot(dx,dz);const o=new THREE.Mesh(new THREE.BoxGeometry(len,h,th),m);o.position.set((x1+x2)/2,h/2,(z1+z2)/2);o.rotation.y=-Math.atan2(dz,dx);o.castShadow=o.receiveShadow=true;g.add(o);
+ const hw=th/2+0.05;addAABB(fid,Math.min(x1,x2)-hw,Math.min(z1,z2)-hw,Math.max(x1,x2)+hw,Math.max(z1,z2)+hw);return o}
+function stand(fid,g,[n,px,py,w,d,rot,room],P){const [x,z]=P(px,py);const tier=GOLD.has(n)?'GOLD':'SILVER';const grp=new THREE.Group();grp.position.set(x,0,z);grp.rotation.y=rot;
+ const c=new THREE.Mesh(new THREE.BoxGeometry(w,1.05,d*0.55),mStandBody);c.position.set(0,0.525,d*0.1);c.castShadow=c.receiveShadow=true;
+ const lb=label(n,tier);const p=new THREE.Mesh(new THREE.BoxGeometry(w,2.3,0.12),[mStandBody,mStandBody,mStandBody,mStandBody,lb,lb]);p.position.set(0,1.15,-d/2+0.06);p.castShadow=true;
+ const strip=new THREE.Mesh(new THREE.BoxGeometry(w,0.08,d*0.56),tier==='GOLD'?mGoldM:mMetal);strip.position.set(0,1.07,d*0.1);
+ grp.add(c,p,strip);g.add(grp);
+ const ud={stand:n,tier,room};c.userData=p.userData=ud;pickables.push(c,p);standMeshes.push(c,p);
+ const r=Math.max(w,d)/2*Math.abs(Math.cos(rot))+d/2*Math.abs(Math.sin(rot)),q=Math.max(w,d)/2*Math.abs(Math.sin(rot))+d/2*Math.abs(Math.cos(rot));addAABB(fid,x-r,z-q,x+r,z+q)}
+function chairs(g,pts){const geo=new THREE.CylinderGeometry(0.24,0.24,0.46,10);const m=new THREE.InstancedMesh(geo,mFabric,pts.length);const mx=new THREE.Matrix4();pts.forEach(([x,z],i)=>{mx.makeTranslation(x,0.23,z);m.setMatrixAt(i,mx)});m.castShadow=true;g.add(m);
+ const back=new THREE.InstancedMesh(new THREE.BoxGeometry(0.44,0.45,0.06),mFabric,pts.length);pts.forEach(([x,z],i)=>{mx.makeTranslation(x,0.68,z-0.22);back.setMatrixAt(i,mx)});g.add(back)}
+function stairs(g,x,z,w,len,dir,rise=6){const n=20;for(let i=0;i<n;i++){const s=new THREE.Mesh(new THREE.BoxGeometry(w,rise/n,len/n),mStone);s.position.set(x,(i+.5)*rise/n,z+dir*(i-n/2+.5)*len/n);s.castShadow=s.receiveShadow=true;g.add(s)}
+ box(0.1,1,len,mGlass,x-w/2,rise/2+0.5,z,g,false);box(0.1,1,len,mGlass,x+w/2,rise/2+0.5,z,g,false)}
+
+function buildFloors(){
+ FLOORS.forEach(f=>{const g=new THREE.Group();g.position.y=f.y;g.userData.baseY=f.y;scene.add(g);floorGroups[f.id]=g;collide[f.id]=[];
+  box(W-0.6,0.4,D-0.6,f.id==='f2'?mCarpet:mFloor,0,-0.2,0,g,false).castShadow=false;
+  // perimeter collision
+  addAABB(f.id,-40,-40,-W/2+0.6,40);addAABB(f.id,W/2-0.6,-40,40,40);addAABB(f.id,-40,-40,40,-D/2+0.6);addAABB(f.id,-40,D/2-0.6,40,40);
+  // low perimeter walls so floors read as rooms when shell hidden
+  const fh=1.1;[[-W/2+.4,-D/2+.4,W/2-.4,-D/2+.4],[-W/2+.4,-D/2+.4,-W/2+.4,D/2-.4],[W/2-.4,-D/2+.4,W/2-.4,D/2-.4]].forEach(a=>{const o=new THREE.Mesh(new THREE.BoxGeometry(Math.hypot(a[2]-a[0],a[3]-a[1])||0.3,fh,0.3),mWall);o.position.set((a[0]+a[2])/2,fh/2,(a[1]+a[3])/2);o.rotation.y=-Math.atan2(a[3]-a[1],a[2]-a[0]);g.add(o)});
+  box(W-1,fh,0.12,mGlass,0,fh/2,D/2-0.4,g,false);
+ });
+ // ---------- Floor 1 ----------
+ {const g=floorGroups.f1,F='f1',p=P1,pw=(a,b,c,d,h)=>{const A=p(a,b),B=p(c,d);return wall(F,g,A[0],A[1],B[0],B[1],h)};
+  pw(590,360,1365,360);pw(590,360,590,825);pw(1365,360,1365,825);
+  {const A=p(600,835),B=p(1225,835);const o=box(B[0]-A[0],4.6,0.9,mDark,(A[0]+B[0])/2,2.3,A[1],g);addAABB(F,A[0],A[1]-0.5,B[0],A[1]+0.5)}
+  pw(448,335,448,825);pw(1490,360,1490,825);pw(1500,240,1920,240);pw(1500,240,1500,815,4.6);
+  // arka panels
+  pw(448,840,448,1080,2.6);pw(1368,840,1368,1090,2.6);
+  // xonalar mini-rooms
+  [[1545,290],[1697,290],[1545,457],[1697,457],[1545,622],[1697,622]].forEach(([x,y],i)=>{const a=p(x,y),b=p(x+113,y+113);
+   wall(F,g,a[0],a[1],b[0],a[1],3.2);wall(F,g,a[0],b[1],b[0],b[1],3.2);wall(F,g,b[0],a[1],b[0],b[1],3.2);wall(F,g,a[0],a[1],a[0],a[1]+1.2,3.2);wall(F,g,a[0],b[1]-1.2,a[0],b[1],3.2);
+   box(1.6,0.75,0.9,mWood,(a[0]+b[0])/2,0.375,(a[1]+b[1])/2,g)});
+  // LED screen, registration
+  {const [x,z]=p(981,880);box(9.6,2.2,0.3,mScreen,x,3,z,g);box(0.3,1.9,0.3,mMetal,x-3,0.95,z,g);box(0.3,1.9,0.3,mMetal,x+3,0.95,z,g);
+   const [rx,rz]=p(976,940);box(9.2,1.1,1.0,mPink,rx,0.55,rz,g);addAABB(F,rx-4.6,rz-0.5,rx+4.6,rz+0.5);
+   box(9.2,0.06,1.1,mWood,rx,1.13,rz,g,false)}
+  // banners
+  [[[180,1185],[600,1255]],[[1320,1260],[1745,1215]]].forEach(([a,b])=>{const A=p(...a),B=p(...b);wall(F,g,A[0],A[1],B[0],B[1],2.2,mFabric,0.15)});
+  // pillars
+  [[784,1252],[1192,1252]].forEach(([x,y])=>{const [X,Z]=p(x,y);const c=new THREE.Mesh(new THREE.CylinderGeometry(0.6,0.6,4.8,24),mStone);c.position.set(X,2.4,Z);c.castShadow=true;g.add(c);addAABB(F,X-0.6,Z-0.6,X+0.6,Z+0.6)});
+  // stairs to floor 2
+  {const [x1,z1]=p(516,770);stairs(g,x1,z1,2.3,9,-1);addAABB(F,x1-1.3,z1-4.6,x1+1.3,z1+4.6);const [x2,z2]=p(1440,672);stairs(g,x2,z2,2.6,9.6,-1);addAABB(F,x2-1.4,z2-4.9,x2+1.4,z2+4.9)}
+  STANDS1.forEach(s=>stand(F,g,s,p));
+  // ceiling lights (emissive panels)
+  for(let x=-24;x<=24;x+=12)box(3,0.08,0.5,mLamp,x,5.6,12,g,false);
+ }
+ // ---------- Floor 2 ----------
+ {const g=floorGroups.f2,F='f2',p=P2;
+  // networking hall platform & 100 seats
+  const a=p(562,542),b=p(1120,1094);box(b[0]-a[0],0.06,b[1]-a[1],M({color:0x2d3550,roughness:0.9}),(a[0]+b[0])/2,0.03,(a[1]+b[1])/2,g,false);
+  const sc=p(853,536);box(22,2.6,0.3,mScreen,sc[0],1.9,sc[1],g);addAABB(F,sc[0]-11,sc[1]-0.3,sc[0]+11,sc[1]+0.3);
+  const bp=p(861,508);box(22.4,1.0,0.4,mStandBody,bp[0],0.5,bp[1],g);addAABB(F,bp[0]-11.2,bp[1]-0.3,bp[0]+11.2,bp[1]+0.3);
+  [p(553,680),p(1135,680)].forEach(([x,z])=>{box(0.6,2.6,11,mWood,x,1.3,z,g);addAABB(F,x-0.4,z-5.5,x+0.4,z+5.5)});
+  const pts=[];for(let r=0;r<10;r++)for(let c=0;c<10;c++)pts.push([a[0]+2.6+c*1.75,a[1]+3+r*1.75]);
+  // side seating clusters (schematic)
+  const cl=(x0,y0,x1,y1,step)=>{const A=p(x0,y0),B=p(x1,y1);for(let x=A[0];x<=B[0];x+=step)for(let z=A[1];z<=B[1];z+=step)if(rnd()>0.18)pts.push([x+(rnd()-.5)*.3,z+(rnd()-.5)*.3])};
+  cl(260,520,500,980,1.3);cl(1150,430,1420,930,1.3);cl(720,345,990,455,1.3);cl(250,400,540,470,1.3);
+  chairs(g,pts);
+  [[602,322,690,398],[602,400,690,474],[1002,322,1090,398],[1002,400,1090,474],[315,650,410,740],[315,898,410,988]].forEach(([x0,y0,x1,y1])=>{const A=p(x0,y0),B=p(x1,y1);box(B[0]-A[0]-0.2,0.75,B[1]-A[1]-0.2,mTable,(A[0]+B[0])/2,0.375,(A[1]+B[1])/2,g);addAABB(F,A[0],A[1],B[0],B[1])});
+  [[1185,550,1222,815],[1447,428,1478,528],[67,968,182,1014]].forEach(([x0,y0,x1,y1])=>{const A=p(x0,y0),B=p(x1,y1);box(B[0]-A[0],1.0,B[1]-A[1],M({color:0xd1d5db,roughness:0.6}),(A[0]+B[0])/2,0.5,(A[1]+B[1])/2,g);addAABB(F,A[0],A[1],B[0],B[1])});
+  STANDS2.forEach(s=>stand(F,g,s,p));
+  for(let x=-24;x<=24;x+=12)box(3,0.08,0.5,mLamp,x,5.6,0,g,false);
+ }
+ // ---------- Demo floor (conceptual) ----------
+ {const g=floorGroups.demo,F='demo';
+  const rm=(x1,z1,x2,z2,doorSide)=>{const d=2.2;const segs=[[x1,z1,x2,z1],[x1,z2,x2,z2],[x1,z1,x1,z2],[x2,z1,x2,z2]];segs.forEach((s,i)=>{if(i===doorSide){const mx=(s[0]+s[2])/2,mz=(s[1]+s[3])/2;if(s[1]===s[3]){wall(F,g,s[0],s[1],mx-d/2,s[3]);wall(F,g,mx+d/2,s[1],s[2],s[3])}else{wall(F,g,s[0],s[1],s[2],mz-d/2);wall(F,g,s[0],mz+d/2,s[2],s[3])}}else wall(F,g,...s)})};
+  rm(-30,-20,-3,4,3);rm(3,-20,30,-9,2);rm(3,-8,30,4,2);rm(-30,8,-11,20,0);rm(-9,8,9,20,0);rm(11,8,30,20,0);
+  // event hall: stage + seat rows
+  box(24,0.8,5,mWood,-16.5,0.4,-17,g);addAABB(F,-28.5,-19.5,-4.5,-14.5);box(16,6,0.2,mScreen,-16.5,3.8,-19.6,g,false);
+  const seats=[];for(let r=0;r<9;r++)for(let c=0;c<18;c++)if(c!==9)seats.push([-28+c*1.3,-11+r*1.5]);chairs(g,seats);
+  // exhibition stands / plinths / artworks
+  const art=canvasTex(256,256,(c,w,h)=>{const gr=c.createLinearGradient(0,0,w,h);gr.addColorStop(0,'#3B82F6');gr.addColorStop(1,'#D4AF37');c.fillStyle=gr;c.fillRect(0,0,w,h);c.fillStyle='rgba(255,255,255,.7)';c.beginPath();c.arc(w*.35,h*.4,50,0,7);c.fill();c.fillStyle='#0B1120';c.fillRect(w*.5,h*.55,90,60)});
+  const mArt=M({map:art,roughness:0.5});
+  [[3,-20,30,-9],[3,-8,30,4],[-30,8,-11,20]].forEach(([x1,z1,x2,z2])=>{for(let x=x1+3.5;x<x2-2;x+=5){box(2.6,1.8,0.06,mArt,x,2.4,z1+0.2,g,false)}
+   for(let x=x1+5;x<x2-3;x+=7){const pl=box(1,1.1,1,mStone,x,0.55,(z1+z2)/2,g);addAABB(F,x-.5,(z1+z2)/2-.5,x+.5,(z1+z2)/2+.5);const sc=new THREE.Mesh(new THREE.TorusKnotGeometry(0.3,0.1,64,8),mGoldM);sc.position.set(x,1.55,(z1+z2)/2);g.add(sc)}});
+  // lab tables & workshop benches
+  for(let r=0;r<2;r++)for(let c=0;c<3;c++){const x=-6+c*5.5,z=11.5+r*4.5;box(3.2,0.8,1.4,mWood,x,0.4,z,g);addAABB(F,x-1.6,z-.7,x+1.6,z+.7);box(0.7,0.45,0.4,mDark,x,1.05,z,g,false)}
+  for(let c=0;c<3;c++){const x=14+c*5.5;box(4,0.95,1.6,mWood,x,0.475,14,g);addAABB(F,x-2,13.2,x+2,14.8)}
+  box(1.6,0.9,0.7,mDark,-27,0.45,6,g);
+  for(let x=-24;x<=24;x+=12)box(3,0.08,0.5,mLamp,x,5.6,6,g,false);
+ }
+}
+buildFloors();
+
+/* room area overlays (pickable) */
+const roomGroup={};
+function rebuildRooms(){Object.values(roomMeshes).forEach(m=>{m.parent&&m.parent.remove(m);m.geometry.dispose();m.material.dispose();const i=pickables.indexOf(m);if(i>=0)pickables.splice(i,1)});for(const k in roomMeshes)delete roomMeshes[k];
+ ROOMS.forEach((r,i)=>{const g=floorGroups[r.floor];if(!g)return;const [x1,z1,x2,z2]=rectM(r);const m=new THREE.Mesh(new THREE.PlaneGeometry(Math.max(.5,x2-x1),Math.max(.5,z2-z1)),new THREE.MeshBasicMaterial({color:CATS[r.cat]||'#94A3B8',transparent:true,opacity:0.07,depthWrite:false,side:THREE.DoubleSide}));
+  m.rotation.x=-Math.PI/2;m.position.set((x1+x2)/2,0.04+i*0.002,(z1+z2)/2);m.userData={room:r.id};m.renderOrder=2;g.add(m);roomMeshes[r.id]=m;pickables.push(m)})}
+rebuildRooms();
+
+/* ======================= VIEW LOGIC ======================= */
+let fly=null;
+function flyTo(pos,tgt,dur=0.9){fly={p0:camera.position.clone(),t0:controls.target.clone(),p1:new THREE.Vector3(...pos),t1:new THREE.Vector3(...tgt),t:0,dur}}
+const fy=id=>(FLOORS.find(f=>f.id===id)||FLOORS[0]).y;
+function applyVisibility(){
+ const ext=st.mode==='ext';
+ shell.visible=ext||false;
+ shellFront.visible=!st.cutaway;roof.visible=!st.roofHidden&&!st.cutaway;
+ FLOORS.forEach((f,i)=>{const g=floorGroups[f.id];let v=true;
+  if(st.floor!=='all')v=f.id===st.floor;
+  else if(!ext&&!st.exploded&&tour.on)v=f.id===tour.floor;
+  g.visible=v});
+ renderer.domElement.style.cursor='default';
+ updateNote();
+}
+function targetY(i,f){return f.y+(st.exploded?i*11:0)}
+function setMode(m){if(tour.on)exitTour();st.mode=m;if(m==='int'&&st.floor==='all'){st.floor='f1'}applyVisibility();renderAll();viewFor()}
+function viewFor(){if(st.mode==='ext'&&st.floor==='all')return flyTo([70,38,95],[0,8,0]);const f=st.floor==='all'?FLOORS[0]:FLOORS.find(x=>x.id===st.floor);const i=FLOORS.indexOf(f);const y=targetY(i,f);flyTo([0,y+48,46],[0,y,2])}
+function setFloor(id){st.floor=id;if(tour.on)exitTour();applyVisibility();renderAll();viewFor()}
+
+/* ======================= TOUR (first person) ======================= */
+const tour={on:false,floor:'f1',yaw:0,pitch:0,keys:new Set(),locked:false,drag:null,joy:[0,0],fov:62,sav:null};
+const isTouch=matchMedia('(pointer:coarse)').matches;
+function enterTour(roomId){
+ const r=roomId?ROOMS.find(x=>x.id===roomId):null;
+ tour.floor=r?r.floor:(st.floor==='all'?'f1':st.floor);
+ st.exploded=false;st.mode='int';st.floor=tour.floor;tour.on=true;st.cam='fp';
+ let sx=0,sz=17;if(r){const [x1,z1,x2,z2]=rectM(r);sx=(x1+x2)/2;sz=(z1+z2)/2}else if(tour.floor==='f2'){sx=0;sz=17}else if(tour.floor==='demo'){sx=0;sz=6}
+ // find free spawn
+ const free=(x,z)=>!hits(tour.floor,x,z);let tries=0;while(!free(sx,sz)&&tries<200){sx+=(rnd()-.5)*tries*0.2;sz+=(rnd()-.5)*tries*0.2;tries++}
+ camera.position.set(sx,fy(tour.floor)+1.65,sz);tour.yaw=sz>10?0:Math.PI;tour.pitch=0;camera.fov=tour.fov;camera.updateProjectionMatrix();
+ controls.enabled=false;fly=null;st.auto=false;controls.autoRotate=false;
+ applyVisibility();renderAll();
+ document.getElementById('hint').textContent=isTouch?t('hintTouch'):t('hint');document.getElementById('hint').style.display='block';
+ document.getElementById('cross').style.display='block';document.getElementById('exitT').style.display='block';
+ if(isTouch)document.getElementById('joy').style.display='block';
+ if(!isTouch){try{const pr=renderer.domElement.requestPointerLock();pr&&pr.catch&&pr.catch(()=>{})}catch(e){}}
+}
+function exitTour(){if(!tour.on)return;tour.on=false;st.cam='orbit';if(document.pointerLockElement)document.exitPointerLock();
+ controls.enabled=true;camera.fov=50;camera.updateProjectionMatrix();
+ ['hint','cross','exitT','joy'].forEach(i=>document.getElementById(i).style.display='none');
+ applyVisibility();renderAll();viewFor()}
+function hits(fid,x,z,r=0.32){for(const b of collide[fid]||[])if(x+r>b[0]&&x-r<b[2]&&z+r>b[1]&&z-r<b[3])return true;return false}
+addEventListener('keydown',e=>{if(e.target.matches('input,textarea,select'))return;const k=e.key.toLowerCase();if(tour.on){tour.keys.add(k);if(k==='escape')exitTour()}});
+addEventListener('keyup',e=>tour.keys.delete(e.key.toLowerCase()));
+document.addEventListener('pointerlockchange',()=>{const l=document.pointerLockElement===renderer.domElement;if(tour.locked&&!l&&tour.on)exitTour();tour.locked=l});
+renderer.domElement.addEventListener('mousemove',e=>{if(tour.on&&tour.locked){tour.yaw-=e.movementX*0.0022;tour.pitch=Math.max(-1.3,Math.min(1.3,tour.pitch-e.movementY*0.0022))}});
+renderer.domElement.addEventListener('pointerdown',e=>{if(tour.on&&!tour.locked){tour.drag=[e.clientX,e.clientY];if(!isTouch){try{const pr=renderer.domElement.requestPointerLock();pr&&pr.catch&&pr.catch(()=>{})}catch(_){}}}});
+addEventListener('pointerup',()=>tour.drag=null);
+renderer.domElement.addEventListener('pointermove',e=>{if(tour.on&&tour.drag&&!tour.locked){tour.yaw+=(e.clientX-tour.drag[0])*0.005;tour.pitch=Math.max(-1.3,Math.min(1.3,tour.pitch+(e.clientY-tour.drag[1])*0.005));tour.drag=[e.clientX,e.clientY]}});
+renderer.domElement.addEventListener('wheel',e=>{if(tour.on){tour.fov=Math.max(30,Math.min(90,tour.fov+e.deltaY*0.03));camera.fov=tour.fov;camera.updateProjectionMatrix();e.preventDefault()}},{passive:false});
+{const j=document.getElementById('joy'),kn=j.querySelector('i');let id=null;
+ const mv=e=>{const r=j.getBoundingClientRect();let x=(e.clientX-r.left-60)/45,y=(e.clientY-r.top-60)/45;const l=Math.hypot(x,y);if(l>1){x/=l;y/=l}tour.joy=[x,y];kn.style.transform=`translate(${x*35}px,${y*35}px)`};
+ j.addEventListener('pointerdown',e=>{id=e.pointerId;j.setPointerCapture(id);mv(e);e.stopPropagation()});j.addEventListener('pointermove',e=>{if(e.pointerId===id)mv(e)});
+ const end=()=>{id=null;tour.joy=[0,0];kn.style.transform=''};j.addEventListener('pointerup',end);j.addEventListener('pointercancel',end)}
+document.getElementById('exitT').onclick=exitTour;
+function tourStep(dt){const k=tour.keys;let f=0,s=0;if(k.has('w')||k.has('arrowup'))f+=1;if(k.has('s')||k.has('arrowdown'))f-=1;if(k.has('d')||k.has('arrowright'))s+=1;if(k.has('a')||k.has('arrowleft'))s-=1;f-=tour.joy[1];s+=tour.joy[0];
+ const sp=(k.has('shift')?7:3.4)*dt;const sy=Math.sin(tour.yaw),cy=Math.cos(tour.yaw);
+ const dx=(-sy*f+cy*s)*sp,dz=(-cy*f-sy*s)*sp;const p=camera.position;
+ if(!hits(tour.floor,p.x+dx,p.z))p.x+=dx;if(!hits(tour.floor,p.x,p.z+dz))p.z+=dz;
+ p.y=fy(tour.floor)+1.65;camera.rotation.set(tour.pitch,tour.yaw,0,'YXZ')}
+
+/* ======================= PICKING ======================= */
+const ray=new THREE.Raycaster(),mouse=new THREE.Vector2();let hover=null,pendingMove=null,downAt=null;
+const visible=o=>{while(o){if(!o.visible)return false;o=o.parent}return true};
+function pick(cx,cy){const r=renderer.domElement.getBoundingClientRect();mouse.set(((cx-r.left)/r.width)*2-1,-((cy-r.top)/r.height)*2+1);ray.setFromCamera(mouse,camera);
+ const hs=ray.intersectObjects(pickables,false);for(const h of hs){if(!visible(h.object))continue;if(st.mode==='ext'&&shell.visible&&shellFront.visible&&!st.exploded)return null;const ud=h.object.userData;if(ud.room&&!ud.stand){const rr=ROOMS.find(x=>x.id===ud.room);if(rr&&!passes(rr))continue}return h.object}return null}
+renderer.domElement.addEventListener('pointermove',e=>{if(!tour.on)pendingMove=[e.clientX,e.clientY,e]});
+renderer.domElement.addEventListener('pointerleave',()=>{tipEl.style.display='none';setHover(null)});
+renderer.domElement.addEventListener('pointerdown',e=>{downAt=[e.clientX,e.clientY]});
+renderer.domElement.addEventListener('click',e=>{if(tour.on||!downAt||Math.hypot(e.clientX-downAt[0],e.clientY-downAt[1])>5)return;const o=pick(e.clientX,e.clientY);if(o){const ud=o.userData;selectRoom(ud.room,ud.stand||null,false)}});
+const tipEl=document.getElementById('tip');
+function setHover(o){const rid=o?o.userData.room:null;hover=rid;paintRooms()}
+function handleHover(){if(!pendingMove)return;const [x,y]=pendingMove;pendingMove=null;const o=pick(x,y);setHover(o);
+ if(o){const ud=o.userData,rr=ROOMS.find(r=>r.id===ud.room);tipEl.innerHTML=(ud.stand?`<b>${esc(ud.stand)}</b> · ${ud.tier} · `:'')+esc(L(rr&&rr.name));const r=stage.getBoundingClientRect();tipEl.style.left=(x-r.left+14)+'px';tipEl.style.top=(y-r.top+14)+'px';tipEl.style.display='block';renderer.domElement.style.cursor='pointer'}
+ else{tipEl.style.display='none';renderer.domElement.style.cursor='default'}}
+function paintRooms(){for(const id in roomMeshes){const m=roomMeshes[id];const r=ROOMS.find(x=>x.id===id);const on=passes(r);m.visible=on;m.material.opacity=id===st.sel?0.42:id===hover?0.24:0.07;m.material.color.set(id===st.sel?'#D4AF37':(CATS[r.cat]||'#94A3B8'))}}
+
+/* ======================= UI ======================= */
+const $=id=>document.getElementById(id);
+function passes(r){if(!r)return false;if(!st.cats.has(r.cat)||!st.stats.has(r.status))return false;if(st.floor!=='all'&&r.floor!==st.floor)return false;
+ if(st.q){const q=st.q.toLowerCase();const inName=[r.name.uz,r.name.ru,r.name.en,r.id].join(' ').toLowerCase().includes(q);const inStand=standsOf(r.id).some(n=>n.toLowerCase().includes(q));if(!inName&&!inStand)return false}return true}
+function standsOf(id){return [...STANDS1,...STANDS2].filter(s=>s[6]===id).map(s=>s[0])}
+function renderFloors(){$('floors').innerHTML=[['all',t('all')],...FLOORS.map(f=>[f.id,L(f.n)])].map(([id,n])=>`<button class="chip${st.floor===id?' on':''}" data-f="${id}">${esc(n)}</button>`).join('')}
+const VIEWS=[['iso','iso'],['top','top'],['exploded','exploded'],['cutaway','cutaway'],['roof','roof'],['wire','wire']];
+function renderViews(){const on={exploded:st.exploded,cutaway:st.cutaway,roof:st.roofHidden,wire:st.wire};$('views').innerHTML=VIEWS.map(([k,l])=>`<button data-v="${k}" class="${on[k]?'on':''}">${esc(t(l))}</button>`).join('')}
+function renderCats(){$('cats').innerHTML=Object.keys(CATS).map(c=>`<button class="chip${st.cats.has(c)?' on':''}" data-c="${c}"><span class="dot" style="display:inline-block;background:${CATS[c]};margin-right:6px;vertical-align:-1px"></span>${esc(t('c_'+c))}</button>`).join('');
+ $('stats').innerHTML=['Verified','Estimated','Conceptual','Unknown'].map(s=>`<button class="chip${st.stats.has(s)?' on':''}" data-s="${s}">${esc(t('st_'+s))}</button>`).join('')}
+function renderList(){const rs=ROOMS.filter(passes);$('rlist').innerHTML=rs.length?rs.map(r=>{const f=FLOORS.find(x=>x.id===r.floor);return `<li data-r="${esc(r.id)}" class="${r.id===st.sel?'sel':''}"><span class="dot" style="background:${CATS[r.cat]||'#94A3B8'}"></span><span><b>${esc(L(r.name))}</b><small>${esc(f?L(f.n):'—')} · ${esc(t('c_'+r.cat))}</small></span><span class="badge b-${esc(r.status)}">${esc(t('st_'+r.status))}</span></li>`}).join(''):`<li style="cursor:default;color:var(--mut)">${esc(t('noresults'))}</li>`}
+function renderInfo(){const r=ROOMS.find(x=>x.id===st.sel);const el=$('info');
+ if(!r){el.innerHTML=`<h3>${esc(t('building'))}</h3><div class="card"><p class="rt">Yoshlar ijod saroyi</p>
+ <ul class="rel">
+ <li><span>Toshkent, Mustaqillik shoh ko‘chasi, 2</span><span class="badge b-Verified">${esc(t('st_Verified'))}</span></li>
+ <li><span>2008 · «Yoshlar yili» dasturi</span><span class="badge b-Verified">${esc(t('st_Verified'))}</span></li>
+ <li><span>3 ko‘rgazma zali + katta tadbirlar zali (mavjudligi)</span><span class="badge b-Verified">${esc(t('st_Verified'))}</span></li>
+ <li><span>1–2-qavat stendlar sxemasi (tadbir uchun)</span><span class="badge b-Verified">${esc(t('st_Verified'))}</span></li>
+ <li><span>Plan masshtabi, o‘lchamlar, maydonlar</span><span class="badge b-Estimated">${esc(t('st_Estimated'))}</span></li>
+ <li><span>Fasad, peshtoq, ustunlar geometriyasi</span><span class="badge b-Conceptual">${esc(t('st_Conceptual'))}</span></li>
+ <li><span>Zallarning qavati va interyeri</span><span class="badge b-Conceptual">${esc(t('st_Conceptual'))}</span></li>
+ <li><span>Umumiy qavatlar soni</span><span class="badge b-Unknown">${esc(t('st_Unknown'))}</span></li>
+ </ul>
+ <p class="p">Manbalar: <a href="https://yakkasaroy.tashkent.uz/en/city/interesting-places/122" target="_blank" rel="noopener">yakkasaroy.tashkent.uz</a>, <a href="https://anhor.uz/uz/events/2578-2" target="_blank" rel="noopener">anhor.uz</a>, siz yuklagan 3 ta tadbir rejasi.</p></div>
+ <p class="p">${esc(t('pick'))}</p>`;return}
+ const f=FLOORS.find(x=>x.id===r.floor);const ss=standsOf(r.id);
+ el.innerHTML=`<div class="card"><span class="badge b-${esc(r.status)}">${esc(t('st_'+r.status))}</span>
+ <p class="rt" style="margin-top:8px">${esc(L(r.name))}</p>
+ ${st.selStand?`<p class="p" style="color:var(--gold);margin:0">${esc(t('stand'))}: <b>${esc(st.selStand)}</b> · ${GOLD.has(st.selStand)?'GOLD':'SILVER'}</p>`:''}
+ <div class="ph">${r.photo?`<img alt="" src="${esc(r.photo)}">`:esc(t('nophoto'))}</div>
+ <dl><dt>Room ID</dt><dd>${esc(r.id)}</dd><dt>${esc(t('category'))}</dt><dd>${esc(t('c_'+r.cat))}</dd><dt>${esc(t('floor'))}</dt><dd>${esc(f?L(f.n):'—')}${f&&f.status!=='Verified'?' ('+esc(t('st_'+f.status))+')':''}</dd>
+ <dt>${esc(t('area'))}</dt><dd>${r.area?esc(r.area)+' '+t('m2'):esc(t('unknown'))}</dd><dt>${esc(t('cap'))}</dt><dd>${r.cap?esc(r.cap)+' '+t('people'):esc(t('unknown'))}</dd>
+ <dt>${esc(t('obj'))}</dt><dd>OBJ-${esc(r.id)}</dd></dl>
+ <p class="p"><b style="color:var(--ink)">${esc(t('func'))}:</b> ${esc(L(r.func))}</p>
+ <p class="p"><b style="color:var(--ink)">${esc(t('desc'))}:</b> ${esc(L(r.desc))}</p>
+ <p class="p"><b style="color:var(--ink)">${esc(t('src'))}:</b> ${esc(r.src)}</p>
+ ${ss.length?`<h3>${esc(t('stands'))} · ${ss.length}</h3><div class="st">${ss.map(n=>`<button data-stand="${esc(n)}" style="${GOLD.has(n)?'border-color:var(--gold)':''}">${esc(n)}</button>`).join('')}</div>`:''}
+ <button class="cta" id="visit">${esc(t('visit'))}</button></div>`;
+ $('visit').onclick=()=>{enterTour(r.id);closeDrawers()};
+ el.querySelectorAll('[data-stand]').forEach(b=>b.onclick=()=>{st.selStand=b.dataset.stand;renderInfo();focusStand(b.dataset.stand)})}
+function focusStand(n){const m=standMeshes.find(o=>o.userData.stand===n);if(!m)return;const v=new THREE.Vector3();m.getWorldPosition(v);flyTo([v.x+6,v.y+7,v.z+9],[v.x,v.y,v.z],0.8)}
+function selectRoom(id,standName,fly_=true){st.sel=id;st.selStand=standName;const r=ROOMS.find(x=>x.id===id);
+ if(r&&fly_){if(st.mode==='ext'){st.mode='int'}if(st.floor!==r.floor&&!st.exploded){st.floor=r.floor}applyVisibility();
+  const g=floorGroups[r.floor];const [x1,z1,x2,z2]=rectM(r);const cx=(x1+x2)/2,cz=(z1+z2)/2,y=g.position.y;const s=Math.max(x2-x1,z2-z1);flyTo([cx+s*0.25,y+s*0.85+6,cz+s*0.8+6],[cx,y,cz])}
+ renderAll();if(innerWidth<=1000)$('right').classList.add('open')}
+function updateNote(){$('note').innerHTML=t('banner')}
+function renderTop(){$('bExt').classList.toggle('on',st.mode==='ext'&&!tour.on);$('bInt').classList.toggle('on',st.mode==='int'&&!tour.on);$('bTour').classList.toggle('on',tour.on);
+ $('dRot').classList.toggle('on',st.auto);$('dDay').classList.toggle('on',st.night);$('dCam').classList.toggle('on',tour.on)}
+function i18n(){document.documentElement.lang=LANG;document.querySelectorAll('[data-i]').forEach(e=>e.textContent=t(e.dataset.i));document.querySelectorAll('[data-it]').forEach(e=>{e.title=t(e.dataset.it);e.setAttribute('aria-label',t(e.dataset.it))});document.querySelectorAll('[data-ip]').forEach(e=>e.placeholder=t(e.dataset.ip))}
+function renderAll(){renderFloors();renderViews();renderCats();renderList();renderInfo();renderTop();paintRooms();updateNote()}
+
+$('floors').onclick=e=>{const b=e.target.closest('[data-f]');if(b)setFloor(b.dataset.f)};
+$('cats').onclick=e=>{const b=e.target.closest('[data-c]');if(!b)return;const c=b.dataset.c;st.cats.has(c)?st.cats.delete(c):st.cats.add(c);renderAll()};
+$('stats').onclick=e=>{const b=e.target.closest('[data-s]');if(!b)return;const c=b.dataset.s;st.stats.has(c)?st.stats.delete(c):st.stats.add(c);renderAll()};
+$('rlist').onclick=e=>{const li=e.target.closest('[data-r]');if(li){selectRoom(li.dataset.r,null,true);closeDrawers();if(innerWidth<=1000)$('right').classList.add('open')}};
+$('q').oninput=e=>{st.q=e.target.value.trim();renderList();paintRooms();
+ if(st.q.length>1){const n=[...STANDS1,...STANDS2].find(s=>s[0].toLowerCase().includes(st.q.toLowerCase()));if(n){st.sel=n[6];st.selStand=n[0];renderInfo();renderList();paintRooms()}}};
+$('views').onclick=e=>{const b=e.target.closest('[data-v]');if(!b||tour.on)return;const v=b.dataset.v;
+ if(v==='iso'){const y=st.floor==='all'?8:fy(st.floor);flyTo([70,y+62,70],[0,y,0])}
+ if(v==='top'){const y=st.floor==='all'?(st.mode==='ext'?20:fy('demo')):fy(st.floor);flyTo([0,y+95,0.5],[0,y,0])}
+ if(v==='exploded'){st.exploded=!st.exploded;if(st.exploded){st.floor='all';st.mode='int'}applyVisibility();flyTo([82,52,92],[0,18,0])}
+ if(v==='cutaway'){st.cutaway=!st.cutaway;applyVisibility()}
+ if(v==='roof'){st.roofHidden=!st.roofHidden;applyVisibility()}
+ if(v==='wire'){st.wire=!st.wire;MATS.forEach(m=>m.wireframe=st.wire)}
+ renderAll()};
+$('bExt').onclick=()=>{st.exploded=false;st.floor='all';setMode('ext')};
+$('bInt').onclick=()=>setMode('int');
+$('bTour').onclick=()=>tour.on?exitTour():enterTour(null);
+const fs=()=>{try{document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen().catch(()=>{})}catch(e){}};
+$('bFull').onclick=fs;$('dFull').onclick=fs;
+$('dZin').onclick=()=>{if(tour.on){tour.fov=Math.max(30,tour.fov-8);camera.fov=tour.fov;camera.updateProjectionMatrix();return}const d=camera.position.clone().sub(controls.target).multiplyScalar(0.72);flyTo(controls.target.clone().add(d).toArray(),controls.target.toArray(),0.4)};
+$('dZout').onclick=()=>{if(tour.on){tour.fov=Math.min(90,tour.fov+8);camera.fov=tour.fov;camera.updateProjectionMatrix();return}const d=camera.position.clone().sub(controls.target).multiplyScalar(1.38);flyTo(controls.target.clone().add(d).toArray(),controls.target.toArray(),0.4)};
+$('dRot').onclick=()=>{st.auto=!st.auto;controls.autoRotate=st.auto;controls.autoRotateSpeed=0.8;renderTop()};
+$('dReset').onclick=()=>{exitTour();st.exploded=false;st.cutaway=false;st.roofHidden=false;st.floor='all';st.mode='ext';st.sel=null;applyVisibility();renderAll();flyTo([70,38,95],[0,8,0])};
+$('dDay').onclick=()=>{st.night=!st.night;applyLight();renderTop()};
+$('dCam').onclick=()=>tour.on?exitTour():enterTour(st.sel);
+$('lang').onchange=e=>{LANG=e.target.value;i18n();renderAll();adminFill();try{localStorage.setItem('yis3d_lang',LANG)}catch(_){}};
+$('bSet').onclick=()=>$('mSet').classList.add('open');
+$('bAdm').onclick=()=>{adminFill();$('mAdm').classList.add('open')};
+document.querySelectorAll('[data-close]').forEach(b=>b.onclick=()=>b.closest('.modal').classList.remove('open'));
+document.querySelectorAll('.modal').forEach(m=>m.addEventListener('click',e=>{if(e.target===m)m.classList.remove('open')}));
+$('tL').onclick=()=>{$('left').classList.toggle('open');$('right').classList.remove('open')};
+$('tR').onclick=()=>{$('right').classList.toggle('open');$('left').classList.remove('open')};
+function closeDrawers(){$('left').classList.remove('open')}
+function toast(s){const e=$('toast');e.textContent=s;e.style.display='block';clearTimeout(toast.t);toast.t=setTimeout(()=>e.style.display='none',2200)}
+
+/* settings */
+function applyQuality(){const q=st.quality,dpr=devicePixelRatio||1;basePR={Low:1,Medium:Math.min(1.5,dpr),High:Math.min(2,dpr),Ultra:dpr}[q];curPR=basePR;renderer.setPixelRatio(curPR);
+ const sz={Low:512,Medium:1024,High:2048,Ultra:4096}[q];sun.castShadow=st.shadows&&q!=='Low';renderer.shadowMap.enabled=sun.castShadow;
+ if(sun.shadow.map){sun.shadow.map.dispose();sun.shadow.map=null}sun.shadow.mapSize.set(sz,sz);sun.shadow.radius=q==='Ultra'?4:2;
+ MATS.forEach(m=>m.needsUpdate=true);resize()}
+let basePR=1,curPR=1;
+$('sQ').onchange=e=>{st.quality=e.target.value;applyQuality()};
+$('sSh').onchange=e=>{st.shadows=e.target.value==='1';applyQuality()};
+$('sFps').onchange=e=>{st.showFps=e.target.value==='1';$('fps').style.display=st.showFps?'block':'none'};
+$('sTheme').onchange=e=>document.body.classList.toggle('light',e.target.value==='light');
+
+function applyLight(){const n=st.night;
+ scene.background=new THREE.Color(n?0x070b16:0xbcd8ee);scene.fog.color.set(n?0x070b16:0xcfe3f2);
+ hemi.intensity=n?0.18:0.9;sun.intensity=n?0.25:2.4;sun.color.set(n?0x9db4ff:0xfff3dd);
+ lampLights.forEach(l=>l.intensity=n?(l.isSpotLight?900:60):0);mLamp.emissive.set(n?0xffd28a:0x000000);mLamp.emissiveIntensity=n?2:0;
+ mGlass.emissive.set(n?0xffc26b:0x000000);mGlass.emissiveIntensity=n?0.35:0;scene.environmentIntensity!==undefined&&(scene.environmentIntensity=n?0.25:1);
+ renderer.toneMappingExposure=n?1.15:1.0}
+
+/* ======================= ADMIN ======================= */
+const aF=['aNuz','aNru','aNen','aCat','aFl','aArea','aCap','aDesc','aSrc','aSt'];
+let aCur=null,glbLoader=new GLTFLoader();
+function adminFill(){$('aSel').innerHTML=ROOMS.map(r=>`<option value="${esc(r.id)}">${esc(L(r.name))}</option>`).join('');
+ $('aCat').innerHTML=Object.keys(CATS).map(c=>`<option value="${c}">${esc(t('c_'+c))}</option>`).join('');
+ $('aFl').innerHTML=FLOORS.map(f=>`<option value="${f.id}">${esc(L(f.n))}</option>`).join('');
+ aCur=aCur&&ROOMS.find(r=>r.id===aCur)?aCur:(st.sel||ROOMS[0]?.id);$('aSel').value=aCur;adminLoad()}
+function adminLoad(){const r=ROOMS.find(x=>x.id===aCur);if(!r)return;$('aId').value=r.id;$('aNuz').value=r.name.uz||'';$('aNru').value=r.name.ru||'';$('aNen').value=r.name.en||'';$('aCat').value=r.cat;$('aFl').value=r.floor;$('aArea').value=r.area??'';$('aCap').value=r.cap??'';$('aDesc').value=L(r.desc);$('aSrc').value=r.src||'';$('aSt').value=r.status}
+$('aSel').onchange=e=>{aCur=e.target.value;adminLoad()};
+$('aSave').onclick=()=>{const r=ROOMS.find(x=>x.id===aCur);if(!r)return;r.name={uz:$('aNuz').value||r.name.uz,ru:$('aNru').value,en:$('aNen').value};
+ if(r.floor!==$('aFl').value){r.floor=$('aFl').value;r.map='m';r.r=[-4,-4,4,4]}
+ r.cat=$('aCat').value;r.area=$('aArea').value?+$('aArea').value:null;r.cap=$('aCap').value?+$('aCap').value:null;
+ r.desc=typeof r.desc==='object'&&r.desc?{...r.desc,[LANG]:$('aDesc').value}:{uz:$('aDesc').value};r.src=$('aSrc').value;r.status=$('aSt').value;
+ persist();rebuildRooms();adminFill();renderAll();toast(t('saved'))};
+$('aNew').onclick=()=>{const fl=st.floor==='all'?'demo':st.floor;const id='R-'+Date.now().toString(36).toUpperCase();
+ ROOMS.push({id,name:{uz:'Yangi xona',ru:'Новое помещение',en:'New room'},cat:'public',floor:fl,map:'m',r:[-4,-4,4,4],area:null,cap:null,func:{uz:'—'},desc:{uz:''},src:'Admin',status:'Unknown',photo:null});
+ aCur=id;persist();rebuildRooms();adminFill();renderAll();toast(t('saved'))};
+$('aDel').onclick=()=>{const i=ROOMS.findIndex(x=>x.id===aCur);if(i<0)return;ROOMS.splice(i,1);if(st.sel===aCur)st.sel=null;aCur=null;persist();rebuildRooms();adminFill();renderAll()};
+$('aPh').onchange=e=>{const f=e.target.files[0];if(!f)return;const img=new Image();img.onload=()=>{const c=document.createElement('canvas');const s=Math.min(1,640/img.width);c.width=img.width*s;c.height=img.height*s;c.getContext('2d').drawImage(img,0,0,c.width,c.height);const r=ROOMS.find(x=>x.id===aCur);r.photo=c.toDataURL('image/jpeg',0.8);persist();renderInfo();toast(t('saved'));URL.revokeObjectURL(img.src)};img.src=URL.createObjectURL(f)};
+const glbObjs={};
+$('aGlb').onchange=e=>{const f=e.target.files[0];if(!f)return;f.arrayBuffer().then(buf=>glbLoader.parse(buf,'',gltf=>{const r=ROOMS.find(x=>x.id===aCur);const g=floorGroups[r.floor];if(glbObjs[r.id])glbObjs[r.id].parent.remove(glbObjs[r.id]);
+ const o=gltf.scene;const bb=new THREE.Box3().setFromObject(o),sz=bb.getSize(new THREE.Vector3());const [x1,z1,x2,z2]=rectM(r);const s=Math.min((x2-x1)/sz.x,(z2-z1)/sz.z,5.5/Math.max(sz.y,0.01));o.scale.setScalar(s);
+ const c=bb.getCenter(new THREE.Vector3());o.position.set((x1+x2)/2-c.x*s,-bb.min.y*s,(z1+z2)/2-c.z*s);o.traverse(m=>{if(m.isMesh){m.castShadow=m.receiveShadow=true}});g.add(o);glbObjs[r.id]=o;toast(t('glbok'))},err=>toast('GLB: '+(err.message||err))))};
+$('aExp').onclick=()=>{$('aJson').value=JSON.stringify(ROOMS,null,1)};
+$('aCopy').onclick=()=>{const v=$('aJson').value||JSON.stringify(ROOMS,null,1);$('aJson').value=v;try{navigator.clipboard.writeText(v).then(()=>toast(t('copied')),()=>{$('aJson').select();toast('Ctrl+C')})}catch(e){$('aJson').select()}};
+$('aJf').onchange=e=>{const f=e.target.files[0];if(f)f.text().then(s=>$('aJson').value=s)};
+$('aImp').onclick=()=>{try{const a=JSON.parse($('aJson').value);if(!Array.isArray(a)||!a.every(r=>r&&r.id&&r.name&&r.floor&&r.r))throw 0;ROOMS=a;st.sel=null;persist();rebuildRooms();adminFill();renderAll();toast(t('imported'))}catch(e){toast(t('badjson'))}};
+$('aRes').onclick=()=>{ROOMS=JSON.parse(JSON.stringify(ROOMS_DEFAULT));try{localStorage.removeItem('yis3d_rooms')}catch(_){}st.sel=null;rebuildRooms();adminFill();renderAll();toast(t('saved'))};
+
+/* ======================= LOOP ======================= */
+function resize(){const w=stage.clientWidth,h=stage.clientHeight;renderer.setSize(w,h,false);camera.aspect=w/Math.max(h,1);camera.updateProjectionMatrix()}
+new ResizeObserver(resize).observe(stage);
+const clock=new THREE.Clock();let fAcc=0,fN=0,lowT=0;
+function loop(){requestAnimationFrame(loop);const dt=Math.min(clock.getDelta(),0.1);
+ FLOORS.forEach((f,i)=>{const g=floorGroups[f.id];const ty=targetY(i,f);g.position.y+=(ty-g.position.y)*Math.min(1,dt*6)});
+ if(fly){fly.t+=dt/fly.dur;const k=fly.t>=1?1:1-Math.pow(1-fly.t,3);camera.position.lerpVectors(fly.p0,fly.p1,k);controls.target.lerpVectors(fly.t0,fly.t1,k);if(fly.t>=1)fly=null}
+ if(tour.on)tourStep(dt);else{controls.update();handleHover()}
+ renderer.render(scene,camera);
+ fAcc+=dt;fN++;if(fAcc>=0.5){const fps=fN/fAcc;if(st.showFps)$('fps').textContent=fps.toFixed(0)+' FPS · '+st.quality;
+  if(fps<30){lowT+=fAcc;if(lowT>3&&curPR>0.75){curPR=Math.max(0.75,curPR-0.25);renderer.setPixelRatio(curPR);resize();lowT=0}}else lowT=0;fAcc=0;fN=0}}
+try{LANG=localStorage.getItem('yis3d_lang')||'uz'}catch(_){}
+$('lang').value=LANG;
+if(isTouch||innerWidth<700){st.quality='Medium';$('sQ').value='Medium'}
+applyQuality();applyLight();applyVisibility();i18n();renderAll();resize();loop();
+$('load').remove();
+/* Telegram Mini App: to'liq balandlikda ochish */
+try{const tg=window.Telegram&&Telegram.WebApp;if(tg&&tg.initData){tg.ready();tg.expand();if(tg.disableVerticalSwipes)tg.disableVerticalSwipes();if(tg.colorScheme==='light'){document.body.classList.add('light');$('sTheme').value='light'}}}catch(_){}
+</script>
+</body>
+</html>
