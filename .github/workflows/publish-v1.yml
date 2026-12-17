@@ -1,0 +1,37 @@
+name: Publish verified Forum 3D v1.0.0 assets
+on:
+  push:
+    branches: [platform-v1]
+    paths: ['.github/workflows/publish-v1.yml']
+permissions: {}
+jobs:
+  publish:
+    if: github.repository == 'Xasan044/forum-3d' && github.event.before == '0d5687ce66cd3a078c003d61c1b1486db36d65f4'
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    permissions:
+      actions: read
+      contents: write
+    steps:
+      - name: Publish the exact tested pair once
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -eu
+          gh run download 50035640151 --name forum-demo
+          echo '72ae9cffbf25d3dbdd4e45eca1ef0762a3b775546c916d0cb39378fae98c669f  forum-3d.zip' > SHA256SUMS
+          echo '9ec28135643aa8c22d7d1a1bdd1116f77834eb8048d1af639db755ecad6ed59e  forum-3d.mp4' >> SHA256SUMS
+          sha256sum -c SHA256SUMS
+          cat > notes.md <<'END'
+          Create a venue map with a guided tour, searchable team roles and an optional lightweight 2D view. Studio runs in a browser. Both examples use simulated positions.
+
+          **[Try the map challenge](https://xasan044.github.io/forum-3d/join.html?lang=en)** · [O‘zbekcha sinov](https://xasan044.github.io/forum-3d/join.html) · [Contributor tasks](https://github.com/Xasan044/forum-3d/issues)
+
+          - Download `forum-3d.zip` for a static deployment. Extract it and serve the folder with `python3 -m http.server 8000 --bind 127.0.0.1`. On Windows use `py` instead of `python3`. Open http://127.0.0.1:8000/studio.html in a browser. Internet access is needed for Three.js.
+          - Watch `forum-3d.mp4` for a 24-second walkthrough with Uzbek captions.
+          - Use the source archive below for tests and the event registration command.
+
+          [Share your experience](https://github.com/Xasan044/forum-3d/issues/new?template=experience.yml). Please keep private data out of reports.
+          END
+          gh release create v1.0.0 forum-3d.zip forum-3d.mp4 SHA256SUMS --target b813d5a768ca932c46c0312be12fcabdbb075c1e --title "Forum 3D 1.0 · Venue maps and Studio" --notes-file notes.md
