@@ -1,0 +1,40 @@
+name: Package the public demo
+on:
+  push:
+    branches: [platform-v1]
+    paths: ['scripts/tour.js', '.github/workflows/package-demo.yml']
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - name: Package the viewer, sample maps and editor
+        run: |
+          zip -qr forum-3d.zip index.html studio.html join.html src events docs LICENSE README.md
+          unzip -tq forum-3d.zip
+          npm install --ignore-scripts --no-audit --no-fund --no-save --package-lock=false playwright-core@1.56.1 @ffmpeg-installer/linux-x64@4.1.0
+          python3 -m http.server 8091 --bind 127.0.0.1 >/dev/null 2>&1 &
+          server=$!
+          trap 'kill "$server"' EXIT
+          node scripts/tour.js
+          ff=node_modules/@ffmpeg-installer/linux-x64/ffmpeg
+          chmod +x "$ff"
+          "$ff" -loglevel error -f concat -safe 0 -i frames.txt -vf "fps=24,scale=960:-2" -c:v libx264 -preset medium -crf 22 -pix_fmt yuv420p -movflags +faststart -t 24 forum-3d.mp4
+          "$ff" -v error -i forum-3d.mp4 -f null -
+          "$ff" -loglevel error -i forum-3d.mp4 -vf "fps=1/4,scale=420:-2,tile=2x3" -frames:v 1 proof.jpg
+          base64 -w 4096 proof.jpg | sed 's/^/PROOF /'
+          sha256sum forum-3d.zip forum-3d.mp4 > SHA256SUMS
+          cat SHA256SUMS
+      - uses: actions/upload-artifact@v4
+        with:
+          name: forum-demo
+          path: |
+            forum-3d.zip
+            forum-3d.mp4
+            SHA256SUMS
+          retention-days: 7
