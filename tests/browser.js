@@ -25,6 +25,48 @@ async function check(width){
   }
   const count=async n=>assert.equal(await el('#list .person').count(),n);
   for (const lang of ['uz','en']) {
+    await open('studio.html?event=meetup&lang='+lang);
+    assert.equal(await el('html').getAttribute('lang'),lang);
+    await el('[data-tab="items"]').click();
+    await el('#item').selectOption('M01');
+    const x=page.getByLabel('X (m)',{exact:true}),
+      y=page.getByLabel('Y (m)',{exact:true});
+    for (const field of ['#pointX','#pointY']) await inside(field);
+    const prior=[Number(await x.inputValue()),Number(await y.inputValue())];
+    const transform=()=>el('[data-marker="M01"]').getAttribute('transform');
+    const savedPoint=()=>page.evaluate(()=>
+      JSON.parse(sessionStorage.getItem('forum3d.draft.v1')).staff.find(s=>s.id==='M01').path[0]);
+    const original=await transform();
+    await x.fill('7');
+    await x.press('Tab');
+    assert.equal(await y.evaluate(input=>input===document.activeElement),true,'Tab after editing X');
+    assert.deepEqual(await savedPoint(),[7,prior[1]]);
+    const movedX=await transform();
+    assert.notEqual(movedX,original);
+    await y.fill('16');
+    await y.press('Shift+Tab');
+    assert.equal(await x.evaluate(input=>input===document.activeElement),true,'Shift+Tab after editing Y');
+    assert.deepEqual(await savedPoint(),[7,16]);
+    const movedY=await transform();
+    assert.notEqual(movedY,movedX);
+    await x.fill('-1');
+    await x.press('Tab');
+    assert.match(await el('#message').textContent(),/expected 0/);
+    assert.equal(await y.evaluate(input=>input===document.activeElement),true,'Tab after rejecting X');
+    assert.equal(await x.inputValue(),'7');
+    assert.deepEqual(await savedPoint(),[7,16]);
+    assert.equal(await transform(),movedY);
+    await el('#undo').click();
+    assert.deepEqual(await savedPoint(),[7,prior[1]]);
+    assert.equal(await transform(),movedX);
+    await el('#undo').click();
+    assert.deepEqual(await savedPoint(),prior);
+    assert.equal(await transform(),original);
+  }
+  console.log('PASS Studio coordinate keyboard navigation, rollback and undo in Uzbek and English',width);
+
+
+  for (const lang of ['uz','en']) {
     await page.goto(url+'join.html?lang='+lang+'&preview=1&other=ignore',{waitUntil:'domcontentloaded'});
     assert.equal(await el('html').getAttribute('lang'),lang);
     assert.equal(await el('.issues a').count(),3);
