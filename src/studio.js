@@ -142,7 +142,6 @@ function render() {
     t(' stend', ' stands');
   $('undo').disabled = !history.length;
   $('remove').hidden = !item;
-  $('objectFields').replaceChildren();
   const svg = drawPlan($('map'), data, f, { focus: item, choose, editStand: (i) => choose('s:' + i) });
   if (item.startsWith('s:'))
     svg.querySelector('[data-stand="' + item.slice(2) + '"]').classList.add('chosen');
@@ -152,27 +151,39 @@ function render() {
     if (pos.x >= 0 && pos.x <= f.width && pos.y >= 0 && pos.y <= f.depth)
       place(round(pos.x), round(pos.y));
   };
-  if (item) renderFields();
+  renderFields();
   if (!dirty) $('json').value = text(data);
 }
 function field(id, label, value, apply, kind = 'text', pairs = []) {
-  const box = document.createElement('label');
-  const caption = document.createElement('span');
-  caption.textContent = label;
-  const input = document.createElement(kind === 'select' || kind === 'textarea' ? kind : 'input');
-  input.id = id;
+  const container = $('objectFields');
+  let input = container.querySelector('#' + id);
+  if (!input) {
+    const box = document.createElement('label');
+    const caption = document.createElement('span');
+    caption.textContent = label;
+    input = document.createElement(kind === 'select' || kind === 'textarea' ? kind : 'input');
+    input.id = id;
+    if (kind === 'textarea') input.rows = 3;
+    else if (kind !== 'select') input.type = kind;
+    if (kind === 'number') input.step = 'any';
+    box.append(caption, input);
+    container.append(box);
+  }
   if (kind === 'select') options(input, pairs, value);
-  else if (kind === 'textarea') input.rows = 3;
-  else input.type = kind;
   input.value = value;
-  if (kind === 'number') input.step = 'any';
   input.onchange = () => apply(kind === 'number' ? input.valueAsNumber : input.value.trim());
-  box.append(caption, input);
-  $('objectFields').append(box);
 }
 function renderFields() {
+  const container = $('objectFields');
+  const kind = item ? (item.startsWith('s:') ? 'stand' : 'marker') : '';
+  // Keep the inputs mounted when saving an edit so the browser can finish Tab navigation.
+  if (container.dataset.itemKind !== kind) {
+    container.replaceChildren();
+    container.dataset.itemKind = kind;
+  }
+  if (!kind) return;
   const o = current(),
-    stand = item.startsWith('s:');
+    stand = kind === 'stand';
   const [x, y] = stand ? [o.x, o.y] : o.path[0];
   if (stand) {
     field('label', t('Stend nomi', 'Stand label'), o.label, (v) => edit(() => (o.label = v)));
